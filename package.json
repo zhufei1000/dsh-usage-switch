@@ -1,31 +1,31 @@
 {
-  "name": "dsh-opencode-go-usage-gated",
-  "version": "1.0.0",
-  "description": "Sidebar OpenCode GO usage that only appears while the Session in view is routed through the OpenCode GO provider.",
+  "name": "dsh-usage-hub",
+  "version": "1.1.0",
+  "description": "One sidebar seat for the model route in use: OpenCode GO quota, Command Code quota, or the DeepSeek account balance.",
   "type": "module",
   "license": "MIT",
   "author": "zhufei1000",
-  "homepage": "https://github.com/zhufei1000/dsh-opencode-go-usage-gated",
+  "homepage": "https://github.com/zhufei1000/dsh-usage-hub",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zhufei1000/dsh-opencode-go-usage-gated.git"
+    "url": "git+https://github.com/zhufei1000/dsh-usage-hub.git"
   },
   "bugs": {
-    "url": "https://github.com/zhufei1000/dsh-opencode-go-usage-gated/issues"
+    "url": "https://github.com/zhufei1000/dsh-usage-hub/issues"
   },
   "keywords": [
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
     "opencode",
-    "opencode-go",
+    "commandcode",
     "usage",
     "quota",
     "sidebar"
   ],
   "main": "index.js",
   "scripts": {
-    "test": "node test/usage.test.mjs && node test/balance.test.mjs && node test/wire.test.mjs && node test/client.test.mjs",
+    "test": "node test/usage.test.mjs && node test/commandcode.test.mjs && node test/balance.test.mjs && node test/wire.test.mjs && node test/client.test.mjs",
     "icon": "python tools/make-icon.py"
   },
   "exports": {

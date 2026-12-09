@@ -61,5 +61,5 @@
   <text x="326" y="178" fill="#7b8aa6" font-family="Segoe UI, sans-serif" font-size="10">下面：配额条 + 时间条（灰已过 / 蓝剩余），右侧重置倒计时</text>
   <text x="326" y="198" fill="#7b8aa6" font-family="Segoe UI, sans-serif" font-size="10">刷新：图标按钮，悬浮有底色，点击转圈，成功或失败即停</text>
   <text x="326" y="218" fill="#7b8aa6" font-family="Segoe UI, sans-serif" font-size="10">失败时不显示错误文本，保留上一次成功读数</text>
-  <text x="326" y="238" fill="#7b8aa6" font-family="Segoe UI, sans-serif" font-size="10">数据：宿主代理 /go-gated/usage，API key 不进浏览器</text>
+  <text x="326" y="238" fill="#7b8aa6" font-family="Segoe UI, sans-serif" font-size="10">数据：宿主代理 /usage-hub/*，API key 不进浏览器</text>
 </svg>

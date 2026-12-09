@@ -1,10 +1,11 @@
-# dsh-opencode-go-usage-gated — bundle patch
+# dsh-usage-hub — bundle patch
 #
 # One row mounts both halves:
-#   - host half (index.js): credential-backed usage proxy on /go-gated/usage,
-#     the /goquota chat command, and the x-opencode-session wire header;
+#   - host half (index.js): credential-backed proxies under /usage-hub/*
+#     (OpenCode GO gateway, Command Code's four /alpha reads, DeepSeek balance),
+#     plus the /quota chat command;
 #   - client half (client.js): the sidebar footer widget, gated by the
 #     main-view Session's model route (declared in package.json dsh.client).
 - insert:
-    - id: go-gated-usage
-      name: dsh-opencode-go-usage-gated
+    - id: usage-hub
+      name: dsh-usage-hub

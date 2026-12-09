@@ -1,41 +1,49 @@
 /**
- * dsh-opencode-go-usage-gated — host half.
+ * dsh-usage-hub — host half.
  *
- * Owns three things:
- *  - `GET /go-gated/usage`: a same-origin proxy for the GO quota endpoint, so
- *    the browser never sees the API key. The response also carries the gate
- *    settings the client widget needs (which model providers count as a GO
- *    route, and what to do before the Session reports one).
- *  - `/goquota`: the same numbers as chat text.
- *  - the `x-opencode-session` wire header the GO gateway demands on chat
- *    requests (see lib/wire.js).
+ * One sidebar seat, three vendors, chosen by the model route of the Session in
+ * view. Everything stays on this side of the wire:
  *
- * Config is read on every request, so editing the plugin config in
- * Settings → Plugins applies without remounting the plugin.
+ *   GET /usage-hub/config       gate lists only, so the widget can pick a mode
+ *   GET /usage-hub/go           OpenCode GO quota   (gateway /v1/usage)
+ *   GET /usage-hub/commandcode  Command Code quota  (four /alpha reads, folded)
+ *   GET /usage-hub/deepseek     DeepSeek balance    (DSH account service)
+ *   /quota                      all three as chat text
  *
- * @module dsh-opencode-go-usage-gated
+ * The browser never sees a key: GO and Command Code keys are resolved through
+ * the credentials service here, and the DeepSeek balance comes from the account
+ * the harness is already signed in to.
+ *
+ * Config is read on every request, so Settings → Plugins edits apply without a
+ * remount.
+ *
+ * @module dsh-usage-hub
  */
 
 import z from '@deepseek-ai/schemastery';
 import { summarizeUsage } from './lib/usage.js';
+import { summarizeCommandCode, readCommandCodeQuota } from './lib/commandcode.js';
 import { walletSummary } from './lib/balance.js';
 import { installFetchWrapper, installStreamBinding, wireStats } from './lib/wire.js';
 
-export const name = 'dsh-opencode-go-usage-gated';
+export const name = 'dsh-usage-hub';
 
 /** Services this entry needs before it may run. */
 export const inject = ['webServer', 'commands', 'credentials'];
 
-const DEFAULT_CREDENTIAL_REF = 'OPENCODE_GO_API_KEY';
-const DEFAULT_GATEWAY = 'https://opencode.ai/zen/go';
+const DEFAULT_GO_CREDENTIAL = 'OPENCODE_GO_API_KEY';
+const DEFAULT_GO_GATEWAY = 'https://opencode.ai/zen/go';
+const DEFAULT_CC_CREDENTIAL = 'COMMAND_CODE_API_KEY';
+const DEFAULT_CC_BASE = 'https://api.commandcode.ai';
 const DEFAULT_CACHE_MS = 45_000;
-const DEFAULT_PROVIDERS = ['opencode-go'];
-const DEFAULT_DEEPSEEK_PROVIDERS = ['deepseek-account', 'deepseek'];
 const DEFAULT_BALANCE_CACHE_MS = 60_000;
+const DEFAULT_GO_PROVIDERS = ['opencode-go'];
+const DEFAULT_DEEPSEEK_PROVIDERS = ['deepseek-account', 'deepseek'];
+const DEFAULT_CC_PROVIDERS = ['commandcode'];
 
 /**
- * Adapter owned by the `opencode-go` route; its gateway base is the authoritative
- * one when the profile overrides it.
+ * Adapter owned by the `opencode-go` route; its gateway base is authoritative
+ * when the profile overrides it.
  */
 const LLM_ENTRY = ['llm-pi-ai', '@deepseek-ai/dsh-llm-pi-ai'];
 const LOCALE_ENTRY = ['locale', '@deepseek-ai/dsh-client-locale'];
@@ -52,22 +60,28 @@ function live(field) {
 
 /** Plugin configuration, surfaced under Settings → Plugins → plugin configuration. */
 export const Config = z.object({
-	credentialRef: live(z.string().role('credential-ref').default(DEFAULT_CREDENTIAL_REF))
+	goCredentialRef: live(z.string().role('credential-ref').default(DEFAULT_GO_CREDENTIAL))
 		.description('Credential holding the OpenCode GO API key.'),
-	gatewayBase: live(z.string().default(DEFAULT_GATEWAY))
-		.description('Gateway base; /v1/usage is appended to it.'),
+	goGateway: live(z.string().default(DEFAULT_GO_GATEWAY))
+		.description('OpenCode GO gateway base; /v1/usage is appended to it.'),
+	commandCodeCredentialRef: live(z.string().role('credential-ref').default(DEFAULT_CC_CREDENTIAL))
+		.description('Credential holding the Command Code API key.'),
+	commandCodeBase: live(z.string().default(DEFAULT_CC_BASE))
+		.description('Command Code API origin; the /alpha/* quota reads are appended to it.'),
 	cacheMs: live(z.number().default(DEFAULT_CACHE_MS))
-		.description('How long one gateway reading is reused (milliseconds).'),
-	providers: live(z.array(z.string()).default(DEFAULT_PROVIDERS))
-		.description('Model-provider ids that count as an OpenCode GO route.'),
-	deepseekProviders: live(z.array(z.string()).default(DEFAULT_DEEPSEEK_PROVIDERS))
-		.description('Model-provider ids that count as a DeepSeek direct route (shows the account balance).'),
+		.description('How long one quota reading is reused (milliseconds).'),
 	balanceCacheMs: live(z.number().default(DEFAULT_BALANCE_CACHE_MS))
 		.description('How long one DeepSeek balance reading is reused (milliseconds).'),
+	providers: live(z.array(z.string()).default(DEFAULT_GO_PROVIDERS))
+		.description('Model-provider ids that count as an OpenCode GO route.'),
+	deepseekProviders: live(z.array(z.string()).default(DEFAULT_DEEPSEEK_PROVIDERS))
+		.description('Model-provider ids that count as a DeepSeek direct route (balance).'),
+	commandCodeProviders: live(z.array(z.string()).default(DEFAULT_CC_PROVIDERS))
+		.description('Model-provider ids that count as a Command Code route.'),
 	showWhenUnknown: live(z.boolean().default(true))
-		.description('Show the widget before a Session reports any model route.'),
+		.description('Show the quota panel before a Session reports any model route.'),
 	injectSessionHeader: live(z.boolean().default(true))
-		.description('Send x-opencode-session on GO gateway chat requests (required by the gateway).'),
+		.description('Send x-opencode-session on OpenCode GO gateway requests (required by the gateway).'),
 });
 
 /**
@@ -124,23 +138,20 @@ function localeOf(ctx) {
 function makeBaseResolver(ctx, fallback) {
 	return (provider) => {
 		const providers = plain(entryConfig(ctx, LLM_ENTRY)?.providers);
-		const configured = provider === undefined
-			? undefined
-			: /** @type {any} */ (providers)?.[provider]?.baseURL;
+		const configured = provider === undefined ? undefined : /** @type {any} */ (providers)?.[provider]?.baseURL;
 		if (typeof configured === 'string' && configured.length > 0) return configured;
 		return typeof fallback === 'string' && fallback.length > 0 ? fallback : null;
 	};
 }
 
 /**
- * Read the quota payload from the gateway.
+ * Read the OpenCode GO quota payload from the gateway.
  * @param {string} base - gateway base.
  * @param {string} key - API key.
  * @returns {Promise<unknown>} parsed payload.
  */
-async function fetchQuota(base, key) {
-	const url = `${base.replace(/\/+$/, '')}/v1/usage`;
-	const response = await fetch(url, {
+async function fetchGoQuota(base, key) {
+	const response = await fetch(`${base.replace(/\/+$/, '')}/v1/usage`, {
 		headers: { authorization: `Bearer ${key}` },
 		signal: AbortSignal.timeout(15_000),
 	});
@@ -158,22 +169,27 @@ async function fetchQuota(base, key) {
  * @returns {void}
  */
 export function apply(ctx, config = {}) {
-	/** @returns {{ credentialRef: string, gatewayBase: string, cacheMs: number, providers: string[], showWhenUnknown: boolean, injectSessionHeader: boolean }} */
+	/** @returns {any} resolved settings */
 	const readConfig = () => {
 		const own = /** @type {Record<string, unknown>} */ (config);
-		const providers = plain(own.providers);
-		const deepseekProviders = plain(own.deepseekProviders);
+		const list = (value, fallback) => {
+			const plainValue = plain(value);
+			return Array.isArray(plainValue)
+				? plainValue.map(String).filter((id) => id.length > 0)
+				: [...fallback];
+		};
+		const text = (value, fallback) => (typeof plain(value) === 'string' ? String(plain(value)) : fallback);
+		const number = (value, fallback) => (typeof plain(value) === 'number' ? Number(plain(value)) : fallback);
 		return {
-			credentialRef: typeof plain(own.credentialRef) === 'string' ? String(plain(own.credentialRef)) : DEFAULT_CREDENTIAL_REF,
-			gatewayBase: typeof plain(own.gatewayBase) === 'string' ? String(plain(own.gatewayBase)) : DEFAULT_GATEWAY,
-			cacheMs: typeof plain(own.cacheMs) === 'number' ? Number(plain(own.cacheMs)) : DEFAULT_CACHE_MS,
-			providers: Array.isArray(providers)
-				? providers.map(String).filter((id) => id.length > 0)
-				: [...DEFAULT_PROVIDERS],
-			deepseekProviders: Array.isArray(deepseekProviders)
-				? deepseekProviders.map(String).filter((id) => id.length > 0)
-				: [...DEFAULT_DEEPSEEK_PROVIDERS],
-			balanceCacheMs: typeof plain(own.balanceCacheMs) === 'number' ? Number(plain(own.balanceCacheMs)) : DEFAULT_BALANCE_CACHE_MS,
+			goCredentialRef: text(own.goCredentialRef, DEFAULT_GO_CREDENTIAL),
+			goGateway: text(own.goGateway, DEFAULT_GO_GATEWAY),
+			commandCodeCredentialRef: text(own.commandCodeCredentialRef, DEFAULT_CC_CREDENTIAL),
+			commandCodeBase: text(own.commandCodeBase, DEFAULT_CC_BASE),
+			cacheMs: number(own.cacheMs, DEFAULT_CACHE_MS),
+			balanceCacheMs: number(own.balanceCacheMs, DEFAULT_BALANCE_CACHE_MS),
+			providers: list(own.providers, DEFAULT_GO_PROVIDERS),
+			deepseekProviders: list(own.deepseekProviders, DEFAULT_DEEPSEEK_PROVIDERS),
+			commandCodeProviders: list(own.commandCodeProviders, DEFAULT_CC_PROVIDERS),
 			showWhenUnknown: plain(own.showWhenUnknown) !== false,
 			injectSessionHeader: plain(own.injectSessionHeader) !== false,
 		};
@@ -181,137 +197,158 @@ export function apply(ctx, config = {}) {
 
 	if (readConfig().injectSessionHeader) {
 		installFetchWrapper();
-		installStreamBinding(ctx, makeBaseResolver(ctx, readConfig().gatewayBase));
+		installStreamBinding(ctx, makeBaseResolver(ctx, readConfig().goGateway));
 	}
 
-	/** Last successful reading, shared by the route and the command. */
-	let cached = /** @type {{ at: number, payload: unknown } | null} */ (null);
-	let inflight = /** @type {Promise<unknown> | null} */ (null);
+	/** @type {Map<string, { at: number, payload: unknown }>} */
+	const cache = new Map();
+	/** @type {Map<string, Promise<unknown>>} */
+	const inflight = new Map();
 
-	/** @returns {Promise<unknown>} */
-	const readQuota = async () => {
-		const settings = readConfig();
-		if (cached !== null && Date.now() - cached.at < settings.cacheMs) return cached.payload;
-		if (inflight !== null) return inflight;
-		const key = (await ctx.credentials.resolve(settings.credentialRef))?.value ?? null;
+	/**
+	 * Resolve a credential, with a message the chat command can print.
+	 * @param {string} ref - credential name.
+	 * @returns {Promise<string>} the key.
+	 */
+	const requireKey = async (ref) => {
+		const key = (await ctx.credentials.resolve(ref))?.value ?? null;
 		if (key === null || key === '') {
 			throw new Error(localeOf(ctx) === 'en'
-				? `no API key: set credential ${settings.credentialRef}`
-				: `未配置 API key：请在 credential ${settings.credentialRef} 中设置`);
+				? `no API key: set credential ${ref}`
+				: `未配置 API key：请在 credential ${ref} 中设置`);
 		}
-		const pending = fetchQuota(settings.gatewayBase, key).then((payload) => {
-			cached = { at: Date.now(), payload };
+		return key;
+	};
+
+	/**
+	 * Cached read, shared by the route and the command.
+	 * @param {string} vendor - cache key.
+	 * @param {number} ttl - freshness window.
+	 * @param {() => Promise<unknown>} load - producer.
+	 * @returns {Promise<unknown>} payload.
+	 */
+	const cached = async (vendor, ttl, load) => {
+		const hit = cache.get(vendor);
+		if (hit !== undefined && Date.now() - hit.at < ttl) return hit.payload;
+		const running = inflight.get(vendor);
+		if (running !== undefined) return running;
+		const pending = load().then((payload) => {
+			cache.set(vendor, { at: Date.now(), payload });
 			return payload;
 		});
-		inflight = pending;
+		inflight.set(vendor, pending);
 		try {
 			return await pending;
 		} finally {
-			if (inflight === pending) inflight = null;
+			if (inflight.get(vendor) === pending) inflight.delete(vendor);
 		}
 	};
 
-	// ── DeepSeek balance ───────────────────────────────────────────────────
-	// The direct route is paid from the signed-in DSH account, so the widget
-	// asks the account service instead of any gateway: same credential the
-	// rest of the harness uses, no key handling here.
-	let balanceCached = /** @type {{ at: number, summary: unknown } | null} */ (null);
+	const readGo = async () => {
+		const settings = readConfig();
+		return cached('go', settings.cacheMs, async () => fetchGoQuota(settings.goGateway, await requireKey(settings.goCredentialRef)));
+	};
 
-	/** @returns {Promise<{ currency: string, balance: number, bonus: number }>} */
+	const readCommandCode = async () => {
+		const settings = readConfig();
+		return cached('commandcode', settings.cacheMs, async () => readCommandCodeQuota(settings.commandCodeBase, await requireKey(settings.commandCodeCredentialRef)));
+	};
+
 	const readBalance = async () => {
 		const settings = readConfig();
-		if (balanceCached !== null && Date.now() - balanceCached.at < settings.balanceCacheMs) {
-			return /** @type {any} */ (balanceCached.summary);
-		}
-		const account = /** @type {any} */ (ctx).get?.('deepseekAccount');
-		if (account === undefined || typeof account.getBalance !== 'function') {
-			throw new Error(localeOf(ctx) === 'en' ? 'DeepSeek account service unavailable' : 'DeepSeek 账号服务不可用');
-		}
-		const outcome = await account.getBalance({
-			version: '1.0.0',
-			locale: localeOf(ctx),
-			timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
+		return cached('deepseek', settings.balanceCacheMs, async () => {
+			const account = /** @type {any} */ (ctx).get?.('deepseekAccount');
+			if (account === undefined || typeof account.getBalance !== 'function') {
+				throw new Error(localeOf(ctx) === 'en' ? 'DeepSeek account service unavailable' : 'DeepSeek 账号服务不可用');
+			}
+			const outcome = await account.getBalance({
+				version: '1.1.0',
+				locale: localeOf(ctx),
+				timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
+			});
+			const summary = walletSummary(outcome);
+			if (summary === null) {
+				throw new Error(localeOf(ctx) === 'en' ? 'not signed in to a DeepSeek account' : '未登录 DeepSeek 账号');
+			}
+			return summary;
 		});
-		const summary = walletSummary(outcome);
-		if (summary === null) {
-			throw new Error(localeOf(ctx) === 'en' ? 'not signed in to a DeepSeek account' : '未登录 DeepSeek 账号');
-		}
-		balanceCached = { at: Date.now(), summary };
-		return summary;
 	};
 
-	// Both registrations run inside ctx.effect so disabling, reloading or
-	// HMR-reapplying this entry releases its route and command. A bare
-	// register() leaks them, and the next enable then collides on the same path.
-	ctx.effect(() => ctx.webServer.register({
-		kind: 'exact',
-		path: '/go-gated/usage',
-		handler: async (_request, response) => {
-			response.setHeader('content-type', 'application/json; charset=utf-8');
-			response.setHeader('cache-control', 'no-store');
-			const settings = readConfig();
-			try {
-				const payload = await readQuota();
-				response.end(JSON.stringify({
-					.../** @type {Record<string, unknown>} */ (payload),
-					fetchedAt: Date.now(),
-					gate: {
-						providers: settings.providers,
-						deepseekProviders: settings.deepseekProviders,
-						showWhenUnknown: settings.showWhenUnknown,
-					},
-					wire: settings.injectSessionHeader ? wireStats() : null,
-				}));
-			} catch (error) {
-				response.statusCode = 502;
-				response.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
-			}
-		},
-	}), 'dsh-opencode-go-usage-gated: usage route');
+	/**
+	 * Register one JSON route.
+	 * @param {string} path - absolute route path.
+	 * @param {() => Promise<Record<string, unknown> | null>} load - payload producer.
+	 * @param {string} label - effect label.
+	 */
+	const jsonRoute = (path, load, label) => {
+		ctx.effect(() => ctx.webServer.register({
+			kind: 'exact',
+			path,
+			handler: async (_request, response) => {
+				response.setHeader('content-type', 'application/json; charset=utf-8');
+				response.setHeader('cache-control', 'no-store');
+				try {
+					const payload = await load();
+					response.end(JSON.stringify({ .../** @type {any} */ (payload), fetchedAt: Date.now() }));
+				} catch (error) {
+					response.statusCode = 502;
+					response.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+				}
+			},
+		}), label);
+	};
 
-	// Gate settings alone, so the widget can pick a mode before it fetches any
-	// numbers (the two data routes answer different providers, not both).
-	ctx.effect(() => ctx.webServer.register({
-		kind: 'exact',
-		path: '/go-gated/config',
-		handler: async (_request, response) => {
-			response.setHeader('content-type', 'application/json; charset=utf-8');
-			response.setHeader('cache-control', 'no-store');
-			const settings = readConfig();
-			response.end(JSON.stringify({
-				providers: settings.providers,
-				deepseekProviders: settings.deepseekProviders,
-				showWhenUnknown: settings.showWhenUnknown,
-			}));
-		},
-	}), 'dsh-opencode-go-usage-gated: config route');
+	// Gate lists only, so the widget picks a mode before it fetches numbers.
+	jsonRoute('/usage-hub/config', async () => {
+		const settings = readConfig();
+		return {
+			providers: settings.providers,
+			deepseekProviders: settings.deepseekProviders,
+			commandCodeProviders: settings.commandCodeProviders,
+			showWhenUnknown: settings.showWhenUnknown,
+		};
+	}, 'dsh-usage-hub: config route');
 
-	ctx.effect(() => ctx.webServer.register({
-		kind: 'exact',
-		path: '/go-gated/deepseek',
-		handler: async (_request, response) => {
-			response.setHeader('content-type', 'application/json; charset=utf-8');
-			response.setHeader('cache-control', 'no-store');
-			try {
-				const summary = await readBalance();
-				response.end(JSON.stringify({ ...summary, fetchedAt: Date.now() }));
-			} catch (error) {
-				response.statusCode = 502;
-				response.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
-			}
-		},
-	}), 'dsh-opencode-go-usage-gated: deepseek route');
+	jsonRoute('/usage-hub/go', async () => {
+		const settings = readConfig();
+		return {
+			.../** @type {Record<string, unknown>} */ (await readGo()),
+			gate: { providers: settings.providers, showWhenUnknown: settings.showWhenUnknown },
+			wire: settings.injectSessionHeader ? wireStats() : null,
+		};
+	}, 'dsh-usage-hub: go route');
+
+	jsonRoute('/usage-hub/commandcode', async () => readCommandCode(), 'dsh-usage-hub: commandcode route');
+
+	jsonRoute('/usage-hub/deepseek', async () => readBalance(), 'dsh-usage-hub: deepseek route');
 
 	ctx.effect(() => ctx.commands.register({
-		name: 'goquota',
-		description: 'show OpenCode GO plan usage (5h / weekly / monthly)',
+		name: 'quota',
+		description: 'show every configured plan quota and balance',
 		handler: async () => {
-			try {
-				const payload = await readQuota();
-				return { kind: 'success', text: summarizeUsage(payload, localeOf(ctx)) };
-			} catch (error) {
-				return { kind: 'error', text: error instanceof Error ? error.message : String(error) };
+			const settings = readConfig();
+			const language = localeOf(ctx);
+			const [go, commandCode, wallet] = await Promise.allSettled([readGo(), readCommandCode(), readBalance()]);
+			const lines = [];
+			lines.push(go.status === 'fulfilled'
+				? summarizeUsage(go.value, language)
+				: `${language === 'en' ? 'OpenCode GO' : 'OpenCode GO'}：${go.reason instanceof Error ? go.reason.message : String(go.reason)}`);
+			lines.push(commandCode.status === 'fulfilled'
+				? summarizeCommandCode(commandCode.value, language)
+				: `Command Code：${commandCode.reason instanceof Error ? commandCode.reason.message : String(commandCode.reason)}`);
+			const walletLine = wallet.status === 'fulfilled'
+				? (language === 'en' ? 'DeepSeek balance' : 'DeepSeek 余额') + ': ' + (() => {
+					const value = /** @type {any} */ (wallet.value);
+					const symbol = value.currency === 'USD' ? '$' : '¥';
+					const bonus = value.bonus > 0 ? ` (+${symbol}${Number(value.bonus).toFixed(2)})` : '';
+					return `${symbol}${Number(value.balance).toFixed(2)}${bonus}`;
+				})()
+				: `DeepSeek：${wallet.reason instanceof Error ? wallet.reason.message : String(wallet.reason)}`;
+			lines.push(walletLine);
+			if (settings.providers.length + settings.deepseekProviders.length + settings.commandCodeProviders.length === 0) {
+				lines.push(language === 'en' ? 'no provider is gated to a vendor' : '没有配置任何 provider 归属');
 			}
+			return { kind: 'success', text: lines.join('\n') };
 		},
-	}), 'dsh-opencode-go-usage-gated: goquota command');
+	}), 'dsh-usage-hub: quota command');
 }

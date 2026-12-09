@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "OpenCode GO usage (route-gated)",
-    "description": "OpenCode GO plan usage at the sidebar foot, shown only while the current Session runs on an OpenCode GO model: 5h / weekly / monthly windows through a same-origin proxy, with the API key kept on the host."
+    "title": "Usage Hub",
+    "description": "Sidebar footer that follows the current Session's model route: OpenCode GO quota, Command Code quota, or the DeepSeek account balance. Credentials stay on the host; the browser only sees numbers."
   }
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "OpenCode GO 用量（按模型门控）",
-    "description": "侧边栏底部的 OpenCode GO 套餐用量：仅当当前会话走 OpenCode GO 模型时显示，5 小时 / 周 / 月三个窗口，同源代理，API key 不进浏览器。"
+    "title": "用量中心",
+    "description": "侧边栏底部按当前会话的模型路由显示：OpenCode GO 额度、Command Code 额度，或 DeepSeek 余额；凭据留在宿主，浏览器只看数字。"
   }
 }

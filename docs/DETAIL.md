@@ -1,60 +1,44 @@
-# 插件详情：dsh-opencode-go-usage-gated
+# 插件详情：dsh-usage-hub
 
 ## 一句话
 
-侧边栏底部的 OpenCode GO 套餐用量，只在当前会话走 OpenCode GO 模型时出现。
+侧边栏底部的用量中心：按当前会话的模型路由，显示 OpenCode GO 额度、Command Code 额度或 DeepSeek 余额。
+
+## 三种模式
+
+| 当前会话的模型路由 | 显示 |
+|---|---|
+| `opencode-go`（`providers` 可配） | GO 额度面板：折叠一行读数，展开三窗口 |
+| `commandcode`（`commandCodeProviders` 可配） | Command Code 额度面板：同样三窗口，底部多一行套餐名与 `$已用/$总额` |
+| `deepseek-account` / `deepseek`（`deepseekProviders` 可配） | 一行 `DeepSeek 余额 ¥12.34`，窄栏 `¥3.6` |
+| 其它 provider | 不渲染，不轮询 |
 
 ## 界面
 
-窄侧栏（56px）显示一个 `GO` + 月度百分比的小徽标，颜色随额度压力变化（正常 / 警示 / 超额）。
+- 面板顶部是一条 1px 分隔线，左右两段中间放箭头；**整条线都是展开/收拢的点击区域**，只有这条线有 hover 反馈。
+- 收起：一行「厂商名」+ 右侧紧凑读数（`五小时 8% · 周 32% · 月 78%`），百分比与展开态的条同色。
+- 展开：每窗口一行「名称 + 百分比（水平居中）」，下面配额条（绿/黄/红）+ 时间进度条（灰已过 / 蓝剩余）+ 重置倒计时；Command Code 模式再补一行 `PRO · $12.34 / $40.00 · 42 次请求`。
+- 标题右侧刷新是图标按钮：hover 有底色，点击转圈，请求结束即停。
+- 窄侧栏（56px）显示 36px 徽标：额度模式显示月百分比，余额模式显示 `¥3.6`。
 
-宽侧栏是一块可折叠面板，外观沿用这个位置原有的形态：
+## 数据来源
 
-- 面板顶部一条 1px 分隔线，由左右两段组成，中间是箭头；**整条线都是展开/收拢的点击区域**（覆盖 100% 宽、14px 高），标题行本身不再可点；
-- 收起：一行「OpenCode GO」+ 右侧紧凑读数（`五小时 1% · 周 29% · 月 74%`）；数据未到时显示「加载中…」；
-- 展开：每个窗口两块 —— 先一行「窗口名称（左）+ 百分比（水平居中）」，下面一行为配额条（颜色随压力变绿/黄/红）+ 时间进度条（灰=已流逝、蓝=剩余），右端是重置倒计时；三个窗口依次是滚动窗口 (5h)、周窗口、月窗口；
-- 标题右侧的刷新是图标按钮：hover 有底色，点击后图标转圈，该次请求结束（成功或失败）即停；读失败不显示错误、也不清空面板，保留上一次成功读数，从未成功时紧凑位显示 `—`。
+- OpenCode GO：网关 `/v1/usage`，Bearer 来自 `goCredentialRef`。
+- Command Code：`/alpha/whoami`、`/alpha/usage/summary`、`/alpha/billing/credits`、`/alpha/billing/subscriptions` 四路并发读取，宿主折叠为 `{usage:{rolling,weekly,monthly}}`；百分比 = `used ÷ cap`，与金额同源。
+- DeepSeek：DSH 账号服务 `deepseekAccount.getBalance()`，优先 CNY，`normal_wallets` + `bonus_wallets`。
 
-## 门控规则
+## 余额着色
 
-组件读当前主视图会话的 `modelSelection` 投影：
+`< 10` 红、`10 – 50` 黄、`≥ 50` 绿，宽栏与窄栏同一规则；未知金额不上色。
 
-| 会话的模型路由 | 组件 |
-|---|---|
-| `opencode-go`（及配置里的其它 GO provider id） | 显示 |
-| deepseek 直连、deepseek 账号、Z.ai 等其它 provider | 不渲染，且不轮询 |
-| 会话尚未记录模型（新建 / 只读历史） | 按 `showWhenUnknown` 处理，默认显示 |
+## 失败与隐私
 
-切换模型会立刻生效：`session.selectModel` 写入 `model/selection` → 投影推送 → 组件重渲染。
-
-## 两种显示模式
-
-| 当前会话的模型路由 | 侧栏底部显示 |
-|---|---|
-| `opencode-go`（`providers` 可配） | GO 额度面板：折叠一行读数，展开三行用量 |
-| `deepseek-account` / `deepseek`（`deepseekProviders` 可配） | 一行 `DeepSeek 余额 ¥12.34`；窄侧栏显示 `¥12`（≥1000 显示 `¥1.2k`） |
-| 其它 provider | 不渲染，也不轮询 |
-
-余额来自 DSH 账号服务 `deepseekAccount.getBalance()`：插件把账号已登录的凭据交给宿主，自己不经手任何密钥；返回的 `normal_wallets` / `bonus_wallets` 里优先取 CNY，再取 USD，赠送额度求和后放在 tooltip 里。未登录或服务不可用时安静显示 `—`。
-
-余额数字按金额上色（按账户币种数值）：**< 10 红、10 – 50 黄、≥ 50 绿**；宽栏与窄栏同一套规则，未知金额不上色。
-
-## 宿主侧
-
-- `GET /go-gated/usage`：读 credential（默认 `OPENCODE_GO_API_KEY`）请求 `<gatewayBase>/v1/usage`，返回窗口百分比、状态、重置时间、门控配置与注入计数；API key 不出宿主进程。
-- `/goquota`：同样的数字以文本返回，例如 `OpenCode GO 用量: 5h 9% · 周 24% · 月 74%`。
-- `x-opencode-session`：GO 网关要求该头，插件通过 `llm/stream` 取得当前会话 id，用 `AsyncLocalStorage` 让发往该网关的请求带上它。
-
-## 套餐覆盖
-
-Go / Go Plus / Go Teams 的窗口语义一致（5 小时 = 月额度 20%，周 = 50%，月按周期重置），差异只在额度金额，因此百分比读数与档位无关；组件按响应里出现的窗口键渲染，未来新增窗口也会显示。
-
-官方 `/v1/usage` 不返回档位字段，所以界面不显示 "Go/Plus/Teams" 徽标，也不做推断。额度用尽时网关给 `status: "rate-limited"`，倒计时位置显示本地化的「已用尽」，该行百分比为 100 → 红色。
-
-收拢一行里的百分比沿用展开态进度条的颜色：`< 70%` 绿、`70–89%` 黄、`≥ 90%` 红；窄栏 36px 徽标的数字同样按月度百分比上色。
+- 读失败不显示错误、不清空面板，保留上一次成功读数；从未成功时显示 `—`。
+- 浏览器只拿百分比、状态、重置时间、套餐名、金额摘要与门控配置；API key 只在宿主进程内使用。
+- 读数在宿主内存缓存（`cacheMs` / `balanceCacheMs`），非当前模式不轮询。
 
 ## 已知边界
 
-- 只看主视图会话；同时开着多个会话时，组件跟着当前打开的那个。
-- 读数在宿主内存缓存 `cacheMs`（默认 45 秒），连续刷新不会每次都打到网关。
+- 只看主视图会话；同时开多个会话时跟着当前打开的那个。
+- Command Code 的 `resetsAt` 由接口的 epoch 毫秒换算成 ISO；缺失时该行只显示百分比。
 - 不提供历史曲线、按模型拆分或预算告警。

@@ -17,7 +17,7 @@ const fakeWindow = {
 }
 new Function('window', 'document', source)(fakeWindow, undefined)
 assert.ok(definition, 'bundle registered itself with the module loader')
-assert.equal(definition.id, 'dsh-opencode-go-usage-gated')
+assert.equal(definition.id, 'dsh-usage-hub')
 
 const fakeReact = {
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
@@ -67,18 +67,19 @@ const ctx = {
 }
 plugin.apply(ctx)
 
-assert.equal(localeNamespace, 'dsh-go-gated')
+assert.equal(localeNamespace, 'dsh-usage-hub')
 assert.equal(appendedTo, 'sidebar.footer.action')
-assert.equal(registration.id, 'dsh-opencode-go-usage-gated')
+assert.equal(registration.id, 'dsh-usage-hub')
 assert.equal(registration.order, 20)
-assert.equal(registration.locale, 'dsh-go-gated')
+assert.equal(registration.locale, 'dsh-usage-hub')
 
 // The registered component only binds the Client context; render the inner
 // widget the way the slot renderer would.
-const render = (props) => {
-  const bound = registeredComponent(props)
-  return typeof bound.type === 'function' ? bound.type(bound.props) : bound
-}
+/** Fully render function components until a host element comes out. */
+const deepRender = (element) => (element !== null && element !== undefined && typeof element.type === 'function'
+  ? deepRender(element.type(element.props))
+  : element)
+const render = (props) => deepRender(registeredComponent(props))
 const useSessions = (selector) => selector({ byId: { s1: { retainedBy: { mainView: 1 } } } })
 
 // Narrow rail render: route unknown in this stub, so showWhenUnknown decides.
@@ -147,6 +148,9 @@ const helpers = new Function(
   // the gate fallback and the JSX helpers live outside the sliced region
   `const FALLBACK_PROVIDERS = ['opencode-go'];
    const FALLBACK_DEEPSEEK = ['deepseek-account', 'deepseek'];
+   const FALLBACK_COMMANDCODE = ['commandcode'];
+   const BALANCE_LOW = 10;
+   const BALANCE_MID = 50;
    ${source.slice(start, end)}
    return { percentOf, levelOf, toneOf, remaining, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, humanize, observable, elapsedOf, compactLabel, denseNodes };`,
 )(fakeReact, fakeWindow, makeElement, makeElement)
@@ -162,10 +166,16 @@ const ZAI = { provider: 'zai-coding-cn', model: 'glm-5.3' }
 const GO_LIST = ['opencode-go']
 
 // Gate matrix: the badge mode follows the Session's route.
-const CONFIG = { providers: ['opencode-go'], deepseekProviders: ['deepseek-account', 'deepseek'], showWhenUnknown: true }
+const CONFIG = {
+  providers: ['opencode-go'],
+  deepseekProviders: ['deepseek-account', 'deepseek'],
+  commandCodeProviders: ['commandcode'],
+  showWhenUnknown: true,
+}
 const STRICT = { ...CONFIG, showWhenUnknown: false }
 assert.equal(modeOf({ lastUsed: GO, next: GO }, CONFIG), 'go', 'GO route shows the quota')
 assert.equal(modeOf({ lastUsed: GO, next: DEEPSEEK_ACCOUNT }, CONFIG), 'deepseek', 'direct route shows the balance')
+assert.equal(modeOf({ lastUsed: GO, next: { provider: 'commandcode', model: 'x' } }, CONFIG), 'commandcode', 'Command Code route')
 assert.equal(modeOf({ lastUsed: GO, next: null }, CONFIG), 'go', 'falls back to lastUsed')
 assert.equal(modeOf({ lastUsed: null, next: ZAI }, CONFIG), 'hidden', 'foreign provider hides')
 assert.equal(modeOf(undefined, CONFIG), 'go', 'unknown + showWhenUnknown')
@@ -208,11 +218,17 @@ assert.deepEqual(windowRows(null), [])
 assert.deepEqual(windowRows({ usage: { rolling: {} } }), [])
 
 // Provider lists: host config, then the built-in fallbacks.
-assert.deepEqual(gateOf({ providers: ['a'], deepseekProviders: ['b'], showWhenUnknown: false }),
-  { providers: ['a'], deepseekProviders: ['b'], showWhenUnknown: false })
-assert.deepEqual(gateOf(null),
-  { providers: ['opencode-go'], deepseekProviders: ['deepseek-account', 'deepseek'], showWhenUnknown: true })
-assert.deepEqual(gateOf({ providers: [], deepseekProviders: [] }).providers, ['opencode-go'])
+assert.deepEqual(
+  gateOf({ providers: ['a'], deepseekProviders: ['b'], commandCodeProviders: ['c'], showWhenUnknown: false }),
+  { providers: ['a'], deepseekProviders: ['b'], commandCodeProviders: ['c'], showWhenUnknown: false },
+)
+assert.deepEqual(gateOf(null), {
+  providers: ['opencode-go'],
+  deepseekProviders: ['deepseek-account', 'deepseek'],
+  commandCodeProviders: ['commandcode'],
+  showWhenUnknown: true,
+})
+assert.deepEqual(gateOf({ providers: [], deepseekProviders: [], commandCodeProviders: [] }).providers, ['opencode-go'])
 
 // Main-view session detection mirrors the layout plugin's document title.
 assert.equal(mainViewId({ byId: { a: { retainedBy: { mainView: 0 } }, b: { retainedBy: { mainView: 1 } } } }), 'b')
@@ -254,6 +270,9 @@ const Row = new Function(
   'React', 'window', 'jsx', 'jsxs',
   `const FALLBACK_PROVIDERS = ['opencode-go'];
    const FALLBACK_DEEPSEEK = ['deepseek-account', 'deepseek'];
+   const FALLBACK_COMMANDCODE = ['commandcode'];
+   const BALANCE_LOW = 10;
+   const BALANCE_MID = 50;
    ${source.slice(start, end)}
    ${source.slice(rowStart, widgetStart)}
    return Row;`,
