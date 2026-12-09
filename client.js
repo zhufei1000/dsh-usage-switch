@@ -1,0 +1,730 @@
+// dsh-opencode-go-usage-gated — browser half.
+//
+// Module-loader bundle: the DSH client scans `dsh.client` in package.json,
+// serves this file from the plugin routes, and evaluates it inside the page.
+// Only shell-externalized modules may be required (react, react/jsx-runtime).
+//
+// The widget sits at the sidebar foot and reads /go-gated/usage (host proxy,
+// the API key never reaches the browser). It renders ONLY while the Session
+// shown in the main view is routed through an OpenCode GO provider, because the
+// GO allowance is spent only by that route.
+//
+// Layout note: the footer keeps the shape this seat had before — a separator
+// split by a centred chevron handle, one dense line while collapsed, and per
+// window a label line plus a stacked "quota bar / window clock" pair with the
+// reset countdown on the right. The markup, class names and stylesheet below
+// are this package's own.
+window.__ModuleLoader__.load({
+	id: 'dsh-opencode-go-usage-gated',
+	factory(require) {
+		const React = require('react');
+		const { jsx, jsxs } = require('react/jsx-runtime');
+
+		const NS = 'dsh-go-gated';
+		const ENDPOINT = '/go-gated/usage';
+		const CONFIG_ENDPOINT = '/go-gated/config';
+		const BALANCE_ENDPOINT = '/go-gated/deepseek';
+		const OPEN_KEY = 'dsh-go-gated:expanded';
+		const FALLBACK_PROVIDERS = ['opencode-go'];
+		const FALLBACK_DEEPSEEK = ['deepseek-account', 'deepseek'];
+		const POLL_MS = 60_000;
+
+		// ── strings ───────────────────────────────────────────────────────────
+		const zh = {
+			title: 'OpenCode GO',
+			'window.rolling': '滚动窗口 (5h)',
+			'window.weekly': '周窗口',
+			'window.monthly': '月窗口',
+			'compact.rolling': '五小时',
+			'compact.weekly': '周',
+			'compact.monthly': '月',
+			'refresh': '刷新',
+			'loading': '加载中…',
+			'empty': '暂无用量数据',
+			'expand.title': '点击展开用量面板',
+			'collapse.title': '点击收起用量面板',
+			'time.soon': '即将重置',
+			'time.minutes': '{n}分',
+			'time.hours': '{n}小时{m}分',
+			'time.days': '{n}天{m}小时',
+			'status.limited': '已用尽',
+			'status.other': '{status}',
+			'balance.name': 'DeepSeek',
+			'balance.label': '余额',
+			'balance.title': 'DeepSeek 余额 {amount}',
+			'balance.bonus': '赠送 {amount}',
+			'balance.unknown': '—',
+			'rail.deepseek': 'DS',
+			'time.title': '本窗口时间进度：已流逝 {pct}%',
+			'rail.title': 'OpenCode GO 月用量 {pct}%',
+			'rail.plain': 'OpenCode GO',
+		};
+		const en = {
+			title: 'OpenCode GO',
+			'window.rolling': 'Rolling (5h)',
+			'window.weekly': 'Weekly',
+			'window.monthly': 'Monthly',
+			'compact.rolling': '5h',
+			'compact.weekly': 'Wk',
+			'compact.monthly': 'Mo',
+			'refresh': 'Refresh',
+			'loading': 'Loading…',
+			'empty': 'No usage data',
+			'expand.title': 'Click to expand usage',
+			'collapse.title': 'Click to collapse usage',
+			'time.soon': 'resets soon',
+			'time.minutes': '{n}m',
+			'time.hours': '{n}h{m}m',
+			'time.days': '{n}d{m}h',
+			'status.limited': 'Rate limited',
+			'status.other': '{status}',
+			'balance.name': 'DeepSeek',
+			'balance.label': 'Balance',
+			'balance.title': 'DeepSeek balance {amount}',
+			'balance.bonus': 'bonus {amount}',
+			'balance.unknown': '—',
+			'rail.deepseek': 'DS',
+			'time.title': 'Window time: {pct}% elapsed',
+			'rail.title': 'OpenCode GO monthly {pct}%',
+			'rail.plain': 'OpenCode GO',
+		};
+
+		// ── stylesheet (injected once; replaced on a module re-evaluation) ─────
+		const CSS_ID = 'dsh-opencode-go-usage-gated/widget.css';
+		if (typeof document !== 'undefined') {
+			const previous = document.querySelector(`style[data-plugin-css="${CSS_ID}"]`);
+			if (previous !== null) previous.remove();
+			const style = document.createElement('style');
+			style.dataset.plugin = 'dsh-opencode-go-usage-gated';
+			style.dataset.pluginCss = CSS_ID;
+			style.textContent = [
+				// The panel sits on a separator that the centred handle interrupts:
+				// two absolutely positioned segments leave room for the button, so the
+				// chevron can ride the line without a chip behind it.
+				'.gg-root{position:relative;box-sizing:border-box;width:100%;min-width:0;display:flex;flex-direction:column;gap:4px;padding:12px 6px 4px;color:var(--dsw-alias-label-primary)}',
+				// No panel-wide hover: the only hoverable strip is the separator, so
+				// the footer does not light up as one big clickable block.
+				'.gg-rule{position:absolute;top:6px;height:1px;width:calc(50% - 12px);background:var(--dsw-alias-border-l2);pointer-events:none}',
+				'.gg-rule--l{left:0}',
+				'.gg-rule--r{right:0}',
+				// The separator is two segments with the handle button spanning the
+				// whole line: the entire rule is the expand/collapse target, not just
+				// the 12 px chevron in the middle.
+				'.gg-handle-bar{position:absolute;top:-1px;left:0;z-index:2;box-sizing:border-box;width:100%;height:14px;display:flex;align-items:center;justify-content:center;padding:0;border:0;appearance:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;line-height:1;cursor:pointer}',
+				'.gg-handle-bar:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}',
+				'.gg-handle-bar:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px;border-radius:4px}',
+				'.gg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;line-height:18px;user-select:none}',
+				'.gg-head-right{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}',
+				'.gg-dense{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow:hidden;white-space:nowrap;font-size:10px;line-height:14px;font-variant-numeric:tabular-nums}',
+				'.gg-dense-pair{display:inline-flex;align-items:center;gap:3px}',
+				'.gg-dense-label{color:var(--dsw-alias-label-secondary)}',
+				// The collapsed number keeps the colour of its bar: green / amber / red.
+				'.gg-dense-pct{font-weight:600}',
+				'.gg-sep{color:var(--dsw-alias-label-tertiary)}',
+				'.gg-refresh{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;cursor:pointer;border:0;border-radius:4px;background:none;padding:0;color:var(--dsw-alias-label-secondary);line-height:1}',
+				'.gg-refresh:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}',
+				'.gg-refresh:active{background:var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover))}',
+				// The icon spins while a manual refresh is in flight and stops on settle.
+				'.gg-refresh[data-busy="1"] svg{animation:gg-spin .9s linear infinite}',
+				'@keyframes gg-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}',
+				'.gg-row{display:flex;flex-direction:column;gap:3px;min-width:0}',
+				// One line carries both the window name (left) and its percentage
+				// (centred in the middle column), so the panel stays two lines tall.
+				'.gg-line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;font-size:11px;line-height:15px;color:var(--dsw-alias-label-secondary)}',
+				'.gg-line b{justify-self:start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--dsw-alias-label-primary)}',
+				'.gg-value{justify-self:center;font-size:11px;line-height:15px;font-weight:500;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}',
+				'.gg-pair{display:flex;align-items:center;gap:6px;min-width:0}',
+				// The stack is the flex item of .gg-pair, so it carries min-width:0 and
+				// flex:1; the bars inside keep their own fixed heights (flex:none).
+				'.gg-stack{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}',
+				'.gg-quota{box-sizing:border-box;flex:none;height:5px;border-radius:3px;background:var(--dsw-alias-border-l2);overflow:hidden}',
+				'.gg-quota-fill{height:100%;border-radius:3px;transition:width .4s ease}',
+				// Window clock: the gray half is time already spent (it grows to the
+				// right), the blue half is time left (it shrinks). Both segments round
+				// their own ends, so the split stays legible at the fraction point.
+				'.gg-clock{box-sizing:border-box;flex:none;display:flex;width:100%;height:5px;border-radius:3px;overflow:hidden;background:var(--dsw-alias-border-l2)}',
+				'.gg-clock-past{height:100%;flex:none;background:var(--dsw-alias-border-l2);border-radius:3px;transition:width .4s ease}',
+				'.gg-clock-left{height:100%;flex:1 1 auto;min-width:0;background:var(--dsw-static-deepseek-450, #5686fe);border-radius:3px;transition:width .4s ease}',
+				'.gg-countdown{flex:none;white-space:nowrap;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary)}',
+				'.gg-note{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+				'.gg-rail{box-sizing:border-box;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:10px;font-weight:700;color:var(--dsw-alias-label-primary);cursor:default}',
+				'.gg-rail:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+				'.gg-rail-money{font-size:9px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}',
+				// Direct-route badge: one line, name left, balance + refresh right.
+				'.gg-balance{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;padding:4px 6px;font-size:11px;line-height:16px}',
+				'.gg-balance-name{color:var(--dsw-alias-label-primary);font-weight:600;white-space:nowrap}',
+				'.gg-balance-right{display:flex;align-items:center;gap:6px;min-width:0}',
+				'.gg-balance-label{color:var(--dsw-alias-label-secondary);font-size:10px;white-space:nowrap}',
+				'.gg-balance-value{color:var(--dsw-alias-label-primary);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+				'@media (prefers-reduced-motion:reduce){.gg-quota-fill,.gg-clock-past,.gg-clock-left{transition:none}.gg-refresh[data-busy="1"] svg{animation:none}}',
+			].join('');
+			document.head.appendChild(style);
+		}
+
+		// ── data helpers ──────────────────────────────────────────────────────
+		/** Window keys this widget can name; anything else is humanized. */
+		const LABELLED = ['rolling', 'weekly', 'monthly'];
+
+		/**
+		 * Window lengths for the clock half of each row. The gateway reports only
+		 * the reset instant, so the length comes from the plan itself: 5 h rolling,
+		 * 7 d weekly (anchored to Monday 00:00 UTC), ~30 d monthly (anchored to the
+		 * billing day, hence an approximation that stays within a few percent and
+		 * is clamped at both edges).
+		 */
+		const WINDOW_MS = { rolling: 5 * 3_600_000, weekly: 7 * 86_400_000, monthly: 30 * 86_400_000 };
+
+		/** `stepBudget` → `step budget`. */
+		function humanize(key) {
+			return String(key)
+				.replace(/[_-]+/g, ' ')
+				.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+				.trim()
+				.toLowerCase();
+		}
+
+		/** Usage percentage of one window, clamped, or null when it is not a number. */
+		function percentOf(window) {
+			return window !== null && window !== undefined && typeof window.percent === 'number'
+				? Math.max(0, Math.min(100, window.percent))
+				: null;
+		}
+
+		/** Quota pressure of one percentage: drives the bar colour. */
+		function levelOf(percent) {
+			return percent >= 90 ? 'error' : percent >= 70 ? 'warn' : 'ok';
+		}
+
+		/** Theme token for one quota pressure. */
+		function toneOf(percent) {
+			const level = levelOf(percent);
+			return `var(--dsw-alias-state-${level === 'ok' ? 'success' : level}-primary)`;
+		}
+
+		/** Fraction of the window already spent, or null when the length is unknown. */
+		function elapsedOf(resetsAt, key) {
+			const span = WINDOW_MS[key];
+			const reset = typeof resetsAt === 'string' ? Date.parse(resetsAt) : Number.NaN;
+			if (span === undefined || !Number.isFinite(reset)) return null;
+			return Math.max(0, Math.min(1, (span - (reset - Date.now())) / span));
+		}
+
+		/** Human "time left" until a reset instant. */
+		function remaining(iso, t) {
+			const target = typeof iso === 'string' ? Date.parse(iso) : Number.NaN;
+			if (!Number.isFinite(target)) return '';
+			const left = target - Date.now();
+			if (left <= 0) return t('time.soon');
+			const minutes = Math.floor(left / 60_000);
+			if (minutes < 60) return t('time.minutes', { n: minutes });
+			const hours = Math.floor(minutes / 60);
+			if (hours < 24) return t('time.hours', { n: hours, m: minutes % 60 });
+			return t('time.days', { n: Math.floor(hours / 24), m: hours % 24 });
+		}
+
+		/** Persisted expanded state, per browser. */
+		function readOpen() {
+			try {
+				return window.localStorage.getItem(OPEN_KEY) === '1';
+			} catch {
+				return false;
+			}
+		}
+
+		function writeOpen(open) {
+			try {
+				window.localStorage.setItem(OPEN_KEY, open ? '1' : '0');
+			} catch {
+				// private mode: keep the in-memory state only
+			}
+		}
+
+		/** Rows of the usage payload: known windows first, then any extra key. */
+		function windowRows(payload) {
+			const usage = payload && typeof payload === 'object' ? payload.usage : undefined;
+			if (!usage || typeof usage !== 'object') return [];
+			const keys = [
+				...LABELLED.filter((key) => key in usage),
+				...Object.keys(usage).filter((key) => !LABELLED.includes(key)),
+			];
+			const rows = [];
+			for (const key of keys) {
+				const percent = percentOf(usage[key]);
+				if (percent === null) continue;
+				rows.push({
+					key,
+					percent,
+					status: typeof usage[key]?.status === 'string' ? usage[key].status : 'ok',
+					resetsAt: typeof usage[key]?.resetsAt === 'string' ? usage[key].resetsAt : null,
+				});
+			}
+			return rows;
+		}
+
+		/** Compact label used by the collapsed line. */
+		function compactLabel(key, t) {
+			return LABELLED.includes(key) ? t(`compact.${key}`) : humanize(key);
+		}
+
+		/**
+		 * Collapsed line content: one `label percent` pair per window, the number
+		 * tinted with the same tone its bar uses, separated by a middle dot.
+		 */
+		function denseNodes(rows, t) {
+			const out = [];
+			for (const row of rows) {
+				if (out.length > 0) out.push(jsx('span', { className: 'gg-sep', children: '·' }, `sep-${row.key}`));
+				out.push(jsxs('span', {
+					className: 'gg-dense-pair',
+					children: [
+						jsx('span', { className: 'gg-dense-label', children: compactLabel(row.key, t) }),
+						jsx('span', {
+							className: 'gg-dense-pct',
+							style: { color: toneOf(row.percent) },
+							children: `${Math.round(row.percent)}%`,
+						}),
+					],
+				}, row.key));
+			}
+			return out;
+		}
+
+		/** Providers that count as a GO route; the host config wins when present. */
+		function gateOf(gate) {
+			const providers = Array.isArray(gate?.providers) && gate.providers.length > 0
+				? gate.providers.filter((id) => typeof id === 'string' && id.length > 0)
+				: FALLBACK_PROVIDERS;
+			const deepseekProviders = Array.isArray(gate?.deepseekProviders) && gate.deepseekProviders.length > 0
+				? gate.deepseekProviders.filter((id) => typeof id === 'string' && id.length > 0)
+				: FALLBACK_DEEPSEEK;
+			return { providers, deepseekProviders, showWhenUnknown: gate?.showWhenUnknown !== false };
+		}
+
+		/**
+		 * Which badge this Session's route asks for.
+		 * @param {unknown} route - `{ lastUsed, next }` model-selection projection.
+		 * @param {{ providers: string[], deepseekProviders: string[], showWhenUnknown: boolean }} config - gate lists.
+		 * @returns {'go'|'deepseek'|'hidden'} badge mode.
+		 */
+		function modeOf(route, config) {
+			const known = route !== null && route !== undefined;
+			const chosen = known ? (route.next ?? route.lastUsed ?? null) : null;
+			const provider = chosen !== null && typeof chosen === 'object' ? chosen.provider : undefined;
+			if (typeof provider !== 'string' || provider.length === 0) return config.showWhenUnknown ? 'go' : 'hidden';
+			if (config.providers.includes(provider)) return 'go';
+			if (config.deepseekProviders.includes(provider)) return 'deepseek';
+			return 'hidden';
+		}
+
+		/** Currency symbol of one platform wallet. */
+		function symbolOf(currency) {
+			return currency === 'USD' ? '$' : '¥';
+		}
+
+		/** Amount thresholds that tint the balance: below 10 red, below 50 amber, else green. */
+		const BALANCE_LOW = 10;
+		const BALANCE_MID = 50;
+
+		/**
+		 * Colour of a wallet balance in the account's own currency units.
+		 * @param {unknown} amount - numeric balance.
+		 * @returns {string|undefined} theme colour token, undefined when unknown.
+		 */
+		function balanceTone(amount) {
+			const value = Number(amount);
+			if (!Number.isFinite(value)) return undefined;
+			if (value < BALANCE_LOW) return 'var(--dsw-alias-state-error-primary)';
+			if (value < BALANCE_MID) return 'var(--dsw-alias-state-warn-primary)';
+			return 'var(--dsw-alias-state-success-primary)';
+		}
+
+		/** `¥12.34` / `$12.34`. */
+		function money(amount, currency) {
+			return `${symbolOf(currency)}${Number(amount).toFixed(2)}`;
+		}
+
+		/** Short form for the 36 px rail: `¥3.6`, `¥42`, `¥1.2k`. */
+		function compactMoney(amount, currency) {
+			const value = Number(amount);
+			const symbol = symbolOf(currency);
+			if (!Number.isFinite(value)) return symbol;
+			if (value >= 1000) return `${symbol}${(value / 1000).toFixed(1)}k`;
+			if (value >= 100) return `${symbol}${Math.round(value)}`;
+			return `${symbol}${value.toFixed(1)}`;
+		}
+
+		/**
+		 * Read the gate lists once per mount (and again on a manual refresh). The
+		 * widget needs them before it knows which data route to poll.
+		 */
+		function useGate(stamp) {
+			const [gate, setGate] = React.useState(null);
+			React.useEffect(() => {
+				let live = true;
+				const read = async () => {
+					try {
+						const response = await fetch(CONFIG_ENDPOINT, { cache: 'no-store' });
+						const body = await response.json().catch(() => null);
+						if (!live || !response.ok || body === null) return;
+						setGate(body);
+					} catch {
+						// keep the built-in lists; the gate still works without the host
+					}
+				};
+				void read();
+				return () => {
+					live = false;
+				};
+			}, [stamp]);
+			return gate;
+		}
+
+		/** The Session the main view shows — the one being chatted in. */
+		function mainViewId(list) {
+			const byId = list?.byId;
+			if (!byId || typeof byId !== 'object') return undefined;
+			for (const id of Object.keys(byId)) {
+				if ((byId[id]?.retainedBy?.mainView ?? 0) > 0) return id;
+			}
+			return undefined;
+		}
+
+		/** Whether this build actually exposes the Session's model route. */
+		function observable(ctx) {
+			try {
+				if (typeof ctx?.get === 'function') return ctx.get('sessions') !== undefined;
+				return ctx?.sessions !== undefined;
+			} catch {
+				return false;
+			}
+		}
+
+		/**
+		 * Subscribe to the model route of one Session. Absence (unknown Session,
+		 * missing projection, no `sessions` service) yields `undefined`, which the
+		 * gate reads as "not known yet".
+		 */
+		function useRoute(ctx, sessionId) {
+			const [route, setRoute] = React.useState(undefined);
+			React.useEffect(() => {
+				if (!sessionId) {
+					setRoute(undefined);
+					return undefined;
+				}
+				let face = null;
+				try {
+					const sessions = typeof ctx.get === 'function' ? (ctx.get('sessions') ?? ctx.sessions) : ctx.sessions;
+					const binding = sessions?.binding?.(sessionId);
+					face = binding?.session?.projections?.faceOf?.('modelSelection') ?? null;
+				} catch {
+					face = null;
+				}
+				if (face === null) {
+					setRoute(undefined);
+					return undefined;
+				}
+				setRoute(face.getSnapshot());
+				return face.subscribe(() => setRoute(face.getSnapshot()));
+			}, [ctx, sessionId]);
+			return route;
+		}
+
+		/**
+		 * Poll one host proxy route; stops entirely while the widget is hidden.
+		 * `busy` tracks a manual refresh only, so the spin starts on the click and
+		 * stops when that request settles — the 60 s background poll stays silent.
+		 */
+		function useResource(endpoint, active, stamp) {
+			const [payload, setPayload] = React.useState(null);
+			const [failure, setFailure] = React.useState(null);
+			const [busy, setBusy] = React.useState(false);
+			React.useEffect(() => {
+				if (!active) return undefined;
+				let live = true;
+				// stamp 0 is this hook's first run; every later run came from a click.
+				const manual = stamp > 0;
+				if (manual) setBusy(true);
+				const read = async () => {
+					try {
+						const response = await fetch(endpoint, { cache: 'no-store' });
+						const body = await response.json().catch(() => null);
+						if (!live) return;
+						if (!response.ok || body === null || body.error) {
+							// Keep the last good reading: a failed poll must neither blank
+							// the panel nor surface the error text.
+							setFailure(String(body?.error ?? `HTTP ${response.status}`));
+							return;
+						}
+						setPayload(body);
+						setFailure(null);
+					} catch (error) {
+						if (!live) return;
+						setFailure(String(error?.message ?? error));
+					} finally {
+						if (live && manual) setBusy(false);
+					}
+				};
+				void read();
+				const timer = window.setInterval(read, POLL_MS);
+				return () => {
+					live = false;
+					window.clearInterval(timer);
+					if (manual) setBusy(false);
+				};
+			}, [endpoint, active, stamp]);
+			return { payload, failure, busy };
+		}
+
+		/** Slow clock so the countdowns move without a new fetch. */
+		function useTicker(active) {
+			const [, bump] = React.useState(0);
+			React.useEffect(() => {
+				if (!active) return undefined;
+				const timer = window.setInterval(() => bump((n) => n + 1), 30_000);
+				return () => window.clearInterval(timer);
+			}, [active]);
+		}
+
+		// ── view ──────────────────────────────────────────────────────────────
+		/** Separator-spanning toggle: the whole rule is the expand/collapse target. */
+		function HandleBar({ open, onToggle, t }) {
+			const label = t(open ? 'collapse.title' : 'expand.title');
+			return jsx('button', {
+				type: 'button',
+				className: 'gg-handle-bar',
+				'aria-label': label,
+				'aria-expanded': open ? 'true' : 'false',
+				title: label,
+				onClick: onToggle,
+				children: jsx('svg', {
+					viewBox: '0 0 16 16',
+					width: '12',
+					height: '12',
+					fill: 'none',
+					stroke: 'currentColor',
+					strokeWidth: '1.6',
+					strokeLinecap: 'round',
+					strokeLinejoin: 'round',
+					children: jsx('path', { d: open ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4' }),
+				}),
+			});
+		}
+
+		/** One expanded window: label line, quota bar over the window clock, countdown. */
+		function Row({ row, t }) {
+			const elapsed = elapsedOf(row.resetsAt, row.key);
+			const label = LABELLED.includes(row.key) ? t(`window.${row.key}`) : humanize(row.key);
+			const tail = row.status === 'ok'
+				? remaining(row.resetsAt, t)
+				: row.status === 'rate-limited' ? t('status.limited') : row.status;
+			return jsxs('div', {
+				className: 'gg-row',
+				children: [
+					jsxs('div', {
+						className: 'gg-line',
+						children: [
+							jsx('b', { children: label }),
+							jsx('span', { className: 'gg-value', children: `${Math.round(row.percent)}%` }),
+						],
+					}),
+					jsxs('div', {
+						className: 'gg-pair',
+						children: [
+							jsxs('div', {
+								className: 'gg-stack',
+								children: [
+									jsx('div', {
+										className: 'gg-quota',
+										children: jsx('div', {
+											className: 'gg-quota-fill',
+											style: { width: `${row.percent}%`, background: toneOf(row.percent) },
+										}),
+									}),
+									elapsed === null ? null : jsx('div', {
+										className: 'gg-clock',
+										title: t('time.title', { pct: Math.round(elapsed * 100) }),
+										children: [
+											jsx('div', { className: 'gg-clock-past', style: { width: `${elapsed * 100}%` } }),
+											jsx('div', { className: 'gg-clock-left', style: { width: `${(1 - elapsed) * 100}%` } }),
+										],
+									}),
+								],
+							}),
+							jsx('span', {
+								className: 'gg-countdown',
+								title: row.resetsAt === null ? '' : new Date(row.resetsAt).toLocaleString(),
+								children: tail,
+							}),
+						],
+					}),
+				],
+			}, row.key);
+		}
+
+		/** The one refresh control both modes share. */
+		function RefreshButton({ busy, onRefresh, t }) {
+			return jsx('button', {
+				type: 'button',
+				className: 'gg-refresh',
+				title: t('refresh'),
+				'aria-label': t('refresh'),
+				'aria-busy': busy ? 'true' : 'false',
+				'data-busy': busy ? '1' : '0',
+				onClick: onRefresh,
+				children: jsx('svg', {
+					viewBox: '0 0 16 16',
+					width: '13',
+					height: '13',
+					fill: 'none',
+					stroke: 'currentColor',
+					strokeWidth: '1.5',
+					strokeLinecap: 'round',
+					strokeLinejoin: 'round',
+					'aria-hidden': 'true',
+					children: [
+						jsx('path', { d: 'M13.2 8a5.2 5.2 0 1 1-1.7-3.85' }),
+						jsx('path', { d: 'M13.2 2.1v2.85h-2.85' }),
+					],
+				}),
+			});
+		}
+
+		function Widget(props) {
+			const t = props.t || ((key) => key);
+			const ctx = props.pluginContext;
+			const [open, setOpen] = React.useState(readOpen);
+			const [stamp, setStamp] = React.useState(0);
+
+			const sessionId = typeof props.useSessions === 'function' ? props.useSessions(mainViewId) : undefined;
+			const route = useRoute(ctx, sessionId);
+			const gate = useGate(stamp);
+			const config = gateOf(gate);
+			// Fail closed: without a way to see the Session's route, stay hidden
+			// rather than claim a route this build cannot observe.
+			const observableRoute = observable(ctx) && typeof props.useSessions === 'function';
+			const mode = observableRoute ? modeOf(route, config) : 'hidden';
+
+			const usage = useResource(ENDPOINT, mode === 'go', stamp);
+			const balance = useResource(BALANCE_ENDPOINT, mode === 'deepseek', stamp);
+
+			useTicker(mode === 'go' && open);
+			React.useEffect(() => {
+				writeOpen(open);
+			}, [open]);
+
+			if (mode === 'hidden') return null;
+
+			const refresh = () => setStamp((n) => n + 1);
+
+			// ── DeepSeek direct route: one line with the account balance ──────────
+			if (mode === 'deepseek') {
+				const wallet = balance.payload;
+				const amount = wallet === null ? null : money(wallet.balance, wallet.currency);
+				const bonus = wallet !== null && wallet.bonus > 0 ? t('balance.bonus', { amount: money(wallet.bonus, wallet.currency) }) : '';
+				if (!props.wide) {
+					return jsx('div', {
+						className: 'gg-rail',
+						title: amount === null ? t('balance.name') : t('balance.title', { amount }),
+						children: jsx('span', {
+							className: 'gg-rail-money',
+							style: { color: wallet === null ? undefined : balanceTone(wallet.balance) },
+							children: wallet === null ? t('rail.deepseek') : compactMoney(wallet.balance, wallet.currency),
+						}),
+					});
+				}
+				return jsxs('div', {
+					className: 'gg-balance',
+					children: [
+						jsx('span', { className: 'gg-balance-name', children: t('balance.name') }),
+						jsxs('span', {
+							className: 'gg-balance-right',
+							children: [
+								jsx('span', { className: 'gg-balance-label', children: t('balance.label') }),
+								jsx('span', {
+									className: 'gg-balance-value',
+									title: bonus,
+									style: { color: wallet === null ? undefined : balanceTone(wallet.balance) },
+									children: amount === null ? t('balance.unknown') : amount,
+								}),
+								jsx(RefreshButton, { busy: balance.busy, onRefresh: refresh, t }),
+							],
+						}),
+					],
+				});
+			}
+
+			// ── OpenCode GO route: the collapsible quota panel ────────────────────
+			const { payload, failure, busy } = usage;
+			const rows = windowRows(payload);
+			const monthly = rows.find((row) => row.key === 'monthly') ?? rows[rows.length - 1] ?? null;
+
+			// Rail: a 36 px badge carrying the monthly number in its bar's tone.
+			if (!props.wide) {
+				return jsx('div', {
+					className: 'gg-rail',
+					title: monthly === null ? t('rail.plain') : t('rail.title', { pct: Math.round(monthly.percent) }),
+					style: monthly === null ? undefined : { color: toneOf(monthly.percent) },
+					children: monthly === null ? 'GO' : `${Math.round(monthly.percent)}%`,
+				});
+			}
+
+			const compact = rows.length === 0
+				? ((failure !== null || payload !== null) ? '—' : t('loading'))
+				: denseNodes(rows, t);
+
+			const toggle = () => setOpen((value) => !value);
+
+			const head = jsxs('div', {
+				className: 'gg-head',
+				children: [
+					jsx('span', { children: t('title') }),
+					jsx('span', {
+						className: 'gg-head-right',
+						children: open
+							? jsx(RefreshButton, { busy, onRefresh: refresh, t })
+							: jsx('span', { className: 'gg-dense', children: compact }),
+					}),
+				],
+			});
+
+			const body = [];
+			if (payload === null && failure === null) body.push(jsx('div', { className: 'gg-note', children: t('loading') }));
+			if (payload !== null && rows.length === 0) body.push(jsx('div', { className: 'gg-note', children: t('empty') }));
+			if (open) {
+				for (const row of rows) body.push(jsx(Row, { row, t }, row.key));
+			}
+
+			return jsxs('div', {
+				className: 'gg-root',
+				children: [
+					jsx('span', { className: 'gg-rule gg-rule--l' }),
+					jsx('span', { className: 'gg-rule gg-rule--r' }),
+					jsx(HandleBar, { open, onToggle: toggle, t }),
+					head,
+					...body,
+				],
+			});
+		}
+
+		/** Registered component: hands the Client context to the widget for the gate. */
+		function boundWidget(ctx) {
+			const Bound = (props) => jsx(Widget, { ...props, pluginContext: ctx });
+			Bound.displayName = 'GatedGoUsage';
+			return Bound;
+		}
+
+		return {
+			inject: ['slots', 'locale'],
+			apply(ctx) {
+				ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-opencode-go-usage-gated: strings');
+				ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+					name: 'sidebar.footer.action',
+					id: 'dsh-opencode-go-usage-gated',
+					order: 20,
+					label: 'OpenCode GO',
+					locale: NS,
+				}, boundWidget(ctx)));
+			},
+		};
+	},
+});

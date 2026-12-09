@@ -1,0 +1,71 @@
+{
+  "name": "dsh-opencode-go-usage-gated",
+  "version": "1.0.0",
+  "description": "Sidebar OpenCode GO usage that only appears while the Session in view is routed through the OpenCode GO provider.",
+  "type": "module",
+  "license": "MIT",
+  "author": "zhufei1000",
+  "homepage": "https://github.com/zhufei1000/dsh-opencode-go-usage-gated",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhufei1000/dsh-opencode-go-usage-gated.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zhufei1000/dsh-opencode-go-usage-gated/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "opencode",
+    "opencode-go",
+    "usage",
+    "quota",
+    "sidebar"
+  ],
+  "main": "index.js",
+  "scripts": {
+    "test": "node test/usage.test.mjs && node test/balance.test.mjs && node test/wire.test.mjs && node test/client.test.mjs",
+    "icon": "python tools/make-icon.py"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon-180.png",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "assets",
+    "docs",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "icon": "assets/icon-180.png",
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/dsh": ">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller"
+      ]
+    }
+  }
+}
