@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "title": { "en": "Usage Hub", "zh": "用量中心" },
+  "description": {
+    "en": "Self-hosted catalog for the dsh-usage-hub plugin.",
+    "zh": "dsh-usage-hub 的自建插件索引。"
+  },
+  "metadata": {
+    "categories": { "usage": { "title": { "en": "Usage", "zh": "用量" } } },
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "dsh-usage-hub",
+      "title": { "en": "Usage Hub", "zh": "用量中心" },
+      "description": {
+        "en": "One sidebar seat for the model route in use: OpenCode GO quota, Command Code quota, or the DeepSeek account balance.",
+        "zh": "侧边栏用量中心：按当前会话的模型路由显示 OpenCode GO 额度、Command Code 额度或 DeepSeek 余额。"
+      },
+      "icon": "https://raw.githubusercontent.com/zhufei1000/dsh-usage-hub/main/assets/icon-180.png",
+      "author": "zhufei1000",
+      "homepage": "https://github.com/zhufei1000/dsh-usage-hub",
+      "repository": { "url": "https://github.com/zhufei1000/dsh-usage-hub" },
+      "metadata": {
+        "category": "usage",
+        "keywords": ["usage", "quota", "opencode", "commandcode", "deepseek"],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "1.1.0",
+          "publishTimestamp": 1796793547,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/zhufei1000/dsh-usage-hub",
+            "commit": "a4dd795644d26df9b6dd4bc8ac19c1144b3c733b"
+          },
+          "engines": { "dsh": ">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0" }
+        }
+      ]
+    }
+  ]
+}
