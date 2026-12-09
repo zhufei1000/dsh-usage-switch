@@ -36,6 +36,17 @@ refs:
 
 DeepSeek 余额不需要额外 key —— 用 DSH 账号登录态。
 
+### 从自建索引安装（不必等社区目录）
+
+把本仓库的索引源加进插件市场，就能在「发现」里搜到并一键安装：
+
+```text
+设置 → 插件市场 → 索引源 → 添加
+https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-hub@main/catalog/index.json
+```
+
+该索引是格式 1 的 JSON，内容取自本仓库 `catalog/index.json`，安装目标固定到一个提交号（不是浮动分支），用官方 `parseMarketIndex` 校验通过。社区目录（Awesome DSH Plugin）收录后，这一条就可以不要了。
+
 ## 配置
 
 设置 → 插件 → 插件配置（改完即时生效）：

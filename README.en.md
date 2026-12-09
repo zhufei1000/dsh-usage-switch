@@ -36,6 +36,16 @@ refs:
 
 The DeepSeek balance needs no key: it uses the signed-in account.
 
+### Install from the self-hosted index (no need to wait for the community catalog)
+
+Add this index source in Settings → Plugin Market → Index sources, then search "usage" in Discover:
+
+```text
+https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-hub@main/catalog/index.json
+```
+
+The index is format-1 JSON generated from `catalog/index.json` in this repository, with each version pinned to a commit (not a floating branch), and it validates against the official `parseMarketIndex`. Once the community catalog lists the plugin, this source becomes optional.
+
 ## Configuration
 
 Settings → Plugins → plugin configuration (applies immediately):
