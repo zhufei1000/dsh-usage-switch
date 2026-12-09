@@ -1,4 +1,4 @@
-# dsh-usage-hub
+# dsh-usage-switch
 
 One seat at the DSH sidebar foot that follows the current Session's model route and shows the matching vendor's numbers — and nothing at all on routes it does not own.
 
@@ -23,7 +23,7 @@ One seat at the DSH sidebar foot that follows the current Session's model route 
 ## Install
 
 ```bash
-dsh plugin --profile desktop add github:zhufei1000/dsh-usage-hub
+dsh plugin --profile desktop add github:zhufei1000/dsh-usage-switch
 ```
 
 Reload the DSH window afterwards (`Ctrl+R`). Keys live in `$DSH_HOME/.credentials.yaml` under `refs`:
@@ -41,7 +41,7 @@ The DeepSeek balance needs no key: it uses the signed-in account.
 Add this index source in Settings → Plugin Market → Index sources, then search "usage" in Discover:
 
 ```text
-https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-hub@main/catalog/index.json
+https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
 ```
 
 The index is format-1 JSON generated from `catalog/index.json` in this repository, with each version pinned to a commit (not a floating branch), and it validates against the official `parseMarketIndex`. Once the community catalog lists the plugin, this source becomes optional.

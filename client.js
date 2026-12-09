@@ -1,4 +1,4 @@
-// dsh-usage-hub — browser half.
+// dsh-usage-switch — browser half.
 //
 // Module-loader bundle: the DSH client scans `dsh.client` in package.json,
 // serves this file from the plugin routes, and evaluates it inside the page.
@@ -15,17 +15,17 @@
 // All numbers come from the host half through same-origin routes; no key is
 // visible here.
 window.__ModuleLoader__.load({
-	id: 'dsh-usage-hub',
+	id: 'dsh-usage-switch',
 	factory(require) {
 		const React = require('react');
 		const { jsx, jsxs } = require('react/jsx-runtime');
 
-		const NS = 'dsh-usage-hub';
-		const CONFIG_ENDPOINT = '/usage-hub/config';
-		const GO_ENDPOINT = '/usage-hub/go';
-		const CC_ENDPOINT = '/usage-hub/commandcode';
-		const BALANCE_ENDPOINT = '/usage-hub/deepseek';
-		const OPEN_KEY = 'dsh-usage-hub:expanded';
+		const NS = 'dsh-usage-switch';
+		const CONFIG_ENDPOINT = '/usage-switch/config';
+		const GO_ENDPOINT = '/usage-switch/go';
+		const CC_ENDPOINT = '/usage-switch/commandcode';
+		const BALANCE_ENDPOINT = '/usage-switch/deepseek';
+		const OPEN_KEY = 'dsh-usage-switch:expanded';
 		const POLL_MS = 60_000;
 		const FALLBACK_PROVIDERS = ['opencode-go'];
 		const FALLBACK_DEEPSEEK = ['deepseek-account', 'deepseek'];
@@ -102,12 +102,12 @@ window.__ModuleLoader__.load({
 		};
 
 		// ── stylesheet (injected once; replaced on a module re-evaluation) ─────
-		const CSS_ID = 'dsh-usage-hub/widget.css';
+		const CSS_ID = 'dsh-usage-switch/widget.css';
 		if (typeof document !== 'undefined') {
 			const previous = document.querySelector(`style[data-plugin-css="${CSS_ID}"]`);
 			if (previous !== null) previous.remove();
 			const style = document.createElement('style');
-			style.dataset.plugin = 'dsh-usage-hub';
+			style.dataset.plugin = 'dsh-usage-switch';
 			style.dataset.pluginCss = CSS_ID;
 			style.textContent = [
 				// The separator is two segments with the handle button spanning the
@@ -735,10 +735,10 @@ window.__ModuleLoader__.load({
 		return {
 			inject: ['slots', 'locale'],
 			apply(ctx) {
-				ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-usage-hub: strings');
+				ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-usage-switch: strings');
 				ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
 					name: 'sidebar.footer.action',
-					id: 'dsh-usage-hub',
+					id: 'dsh-usage-switch',
 					order: 20,
 					label: 'Usage',
 					locale: NS,

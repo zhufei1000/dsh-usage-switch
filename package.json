@@ -1,17 +1,17 @@
 {
-  "name": "dsh-usage-hub",
-  "version": "1.1.0",
+  "name": "dsh-usage-switch",
+  "version": "1.1.1",
   "description": "One sidebar seat for the model route in use: OpenCode GO quota, Command Code quota, or the DeepSeek account balance.",
   "type": "module",
   "license": "MIT",
   "author": "zhufei1000",
-  "homepage": "https://github.com/zhufei1000/dsh-usage-hub",
+  "homepage": "https://github.com/zhufei1000/dsh-usage-switch",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zhufei1000/dsh-usage-hub.git"
+    "url": "git+https://github.com/zhufei1000/dsh-usage-switch.git"
   },
   "bugs": {
-    "url": "https://github.com/zhufei1000/dsh-usage-hub/issues"
+    "url": "https://github.com/zhufei1000/dsh-usage-switch/issues"
   },
   "keywords": [
     "dsh",

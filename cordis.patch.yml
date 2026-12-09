@@ -1,11 +1,11 @@
-# dsh-usage-hub — bundle patch
+# dsh-usage-switch — bundle patch
 #
 # One row mounts both halves:
-#   - host half (index.js): credential-backed proxies under /usage-hub/*
+#   - host half (index.js): credential-backed proxies under /usage-switch/*
 #     (OpenCode GO gateway, Command Code's four /alpha reads, DeepSeek balance),
 #     plus the /quota chat command;
 #   - client half (client.js): the sidebar footer widget, gated by the
 #     main-view Session's model route (declared in package.json dsh.client).
 - insert:
-    - id: usage-hub
-      name: dsh-usage-hub
+    - id: usage-switch
+      name: dsh-usage-switch

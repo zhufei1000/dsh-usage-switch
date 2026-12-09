@@ -1,4 +1,4 @@
-# dsh-usage-hub
+# dsh-usage-switch
 
 DSH 侧边栏底部的**用量中心**：同一个位置，按当前会话的模型路由显示不同厂商的额度/余额，其它路由下不出现、也不轮询。
 
@@ -23,7 +23,7 @@ DSH 侧边栏底部的**用量中心**：同一个位置，按当前会话的模
 ## 安装
 
 ```bash
-dsh plugin --profile desktop add github:zhufei1000/dsh-usage-hub
+dsh plugin --profile desktop add github:zhufei1000/dsh-usage-switch
 ```
 
 装好后刷新 DSH 界面（`Ctrl+R`）。凭据放在 `$DSH_HOME/.credentials.yaml` 的 `refs`（或在设置页填）：
@@ -42,7 +42,7 @@ DeepSeek 余额不需要额外 key —— 用 DSH 账号登录态。
 
 ```text
 设置 → 插件市场 → 索引源 → 添加
-https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-hub@main/catalog/index.json
+https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
 ```
 
 该索引是格式 1 的 JSON，内容取自本仓库 `catalog/index.json`，安装目标固定到一个提交号（不是浮动分支），用官方 `parseMarketIndex` 校验通过。社区目录（Awesome DSH Plugin）收录后，这一条就可以不要了。

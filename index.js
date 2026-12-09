@@ -1,13 +1,13 @@
 /**
- * dsh-usage-hub — host half.
+ * dsh-usage-switch — host half.
  *
  * One sidebar seat, three vendors, chosen by the model route of the Session in
  * view. Everything stays on this side of the wire:
  *
- *   GET /usage-hub/config       gate lists only, so the widget can pick a mode
- *   GET /usage-hub/go           OpenCode GO quota   (gateway /v1/usage)
- *   GET /usage-hub/commandcode  Command Code quota  (four /alpha reads, folded)
- *   GET /usage-hub/deepseek     DeepSeek balance    (DSH account service)
+ *   GET /usage-switch/config       gate lists only, so the widget can pick a mode
+ *   GET /usage-switch/go           OpenCode GO quota   (gateway /v1/usage)
+ *   GET /usage-switch/commandcode  Command Code quota  (four /alpha reads, folded)
+ *   GET /usage-switch/deepseek     DeepSeek balance    (DSH account service)
  *   /quota                      all three as chat text
  *
  * The browser never sees a key: GO and Command Code keys are resolved through
@@ -17,7 +17,7 @@
  * Config is read on every request, so Settings → Plugins edits apply without a
  * remount.
  *
- * @module dsh-usage-hub
+ * @module dsh-usage-switch
  */
 
 import z from '@deepseek-ai/schemastery';
@@ -26,7 +26,7 @@ import { summarizeCommandCode, readCommandCodeQuota } from './lib/commandcode.js
 import { walletSummary } from './lib/balance.js';
 import { installFetchWrapper, installStreamBinding, wireStats } from './lib/wire.js';
 
-export const name = 'dsh-usage-hub';
+export const name = 'dsh-usage-switch';
 
 /** Services this entry needs before it may run. */
 export const inject = ['webServer', 'commands', 'credentials'];
@@ -299,7 +299,7 @@ export function apply(ctx, config = {}) {
 	};
 
 	// Gate lists only, so the widget picks a mode before it fetches numbers.
-	jsonRoute('/usage-hub/config', async () => {
+	jsonRoute('/usage-switch/config', async () => {
 		const settings = readConfig();
 		return {
 			providers: settings.providers,
@@ -307,20 +307,20 @@ export function apply(ctx, config = {}) {
 			commandCodeProviders: settings.commandCodeProviders,
 			showWhenUnknown: settings.showWhenUnknown,
 		};
-	}, 'dsh-usage-hub: config route');
+	}, 'dsh-usage-switch: config route');
 
-	jsonRoute('/usage-hub/go', async () => {
+	jsonRoute('/usage-switch/go', async () => {
 		const settings = readConfig();
 		return {
 			.../** @type {Record<string, unknown>} */ (await readGo()),
 			gate: { providers: settings.providers, showWhenUnknown: settings.showWhenUnknown },
 			wire: settings.injectSessionHeader ? wireStats() : null,
 		};
-	}, 'dsh-usage-hub: go route');
+	}, 'dsh-usage-switch: go route');
 
-	jsonRoute('/usage-hub/commandcode', async () => readCommandCode(), 'dsh-usage-hub: commandcode route');
+	jsonRoute('/usage-switch/commandcode', async () => readCommandCode(), 'dsh-usage-switch: commandcode route');
 
-	jsonRoute('/usage-hub/deepseek', async () => readBalance(), 'dsh-usage-hub: deepseek route');
+	jsonRoute('/usage-switch/deepseek', async () => readBalance(), 'dsh-usage-switch: deepseek route');
 
 	ctx.effect(() => ctx.commands.register({
 		name: 'quota',
@@ -350,5 +350,5 @@ export function apply(ctx, config = {}) {
 			}
 			return { kind: 'success', text: lines.join('\n') };
 		},
-	}), 'dsh-usage-hub: quota command');
+	}), 'dsh-usage-switch: quota command');
 }

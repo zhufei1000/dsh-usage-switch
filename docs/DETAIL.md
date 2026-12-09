@@ -1,4 +1,4 @@
-# 插件详情：dsh-usage-hub
+# 插件详情：dsh-usage-switch
 
 ## 一句话
 

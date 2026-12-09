@@ -17,7 +17,7 @@ const fakeWindow = {
 }
 new Function('window', 'document', source)(fakeWindow, undefined)
 assert.ok(definition, 'bundle registered itself with the module loader')
-assert.equal(definition.id, 'dsh-usage-hub')
+assert.equal(definition.id, 'dsh-usage-switch')
 
 const fakeReact = {
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
@@ -67,11 +67,11 @@ const ctx = {
 }
 plugin.apply(ctx)
 
-assert.equal(localeNamespace, 'dsh-usage-hub')
+assert.equal(localeNamespace, 'dsh-usage-switch')
 assert.equal(appendedTo, 'sidebar.footer.action')
-assert.equal(registration.id, 'dsh-usage-hub')
+assert.equal(registration.id, 'dsh-usage-switch')
 assert.equal(registration.order, 20)
-assert.equal(registration.locale, 'dsh-usage-hub')
+assert.equal(registration.locale, 'dsh-usage-switch')
 
 // The registered component only binds the Client context; render the inner
 // widget the way the slot renderer would.
