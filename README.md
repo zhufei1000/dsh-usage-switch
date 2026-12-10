@@ -45,7 +45,7 @@ DeepSeek 余额不需要额外 key —— 用 DSH 账号登录态。
 https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
 ```
 
-该索引是格式 1 的 JSON，内容取自本仓库 `catalog/index.json`，安装目标固定到一个提交号（不是浮动分支），用官方 `parseMarketIndex` 校验通过。社区目录（Awesome DSH Plugin）收录后，这一条就可以不要了。
+该索引是格式 1 的 JSON，内容取自本仓库 `catalog/index.json`，安装目标固定到一个提交号（不是浮动分支），用官方 `parseMarketIndex` 校验通过。
 
 ## 配置
 

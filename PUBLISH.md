@@ -2,104 +2,97 @@
 
 这份文件是给自己看的操作手册，不随包发布。
 
-## 0. 先填占位符
+**发布渠道只有两个，都是你自己的账号：**
 
-`package.json` 里这三处现在是 `<OWNER>` / `<YOUR NAME>`：
+1. 源码仓库 `github.com/zhufei1000/dsh-usage-switch`
+2. 仓库里的自建索引 `catalog/index.json`（插件市场可直接添加）
 
-- `author`
-- `homepage`
-- `repository.url`、`bugs.url`
-
-改成你的 GitHub 账号与仓库名（仓库名建议就用 `dsh-opencode-go-usage-gated`）。
-`market/awesome-dsh-plugin-entry.yml` 里也有 `<OWNER>`，提交前一起改。
+**不要向 `awesome-dsh-plugin/awesome-dsh-plugin` 提交任何 PR / 分支 / 条目** —— 这个插件只属于你个人，社区目录不参与。
 
 ## 1. 本地自检
 
 ```bash
-npm test          # usage / wire / client 三组断言
+npm test        # usage / commandcode / balance / wire / client 五组断言
 node --check index.js && node --check client.js
 ```
 
-本地已经装进 `desktop` profile 的是一份 `file:` 依赖（`dsh plugin` 复制的副本），
-用于验证宿主半真的能跑：
+装了之后按产物验证，不要只看构建日志：
 
 ```bash
-curl -s http://127.0.0.1:54978/go-gated/usage | head -c 200
-# {"usage":{"rolling":{...}},...,"gate":{"providers":["opencode-go"],...}}
+# 端口换成当前 GUI 的（设置 → 关于，或 netstat 里 DeepSeek Harness 的监听端口）
+curl -s http://127.0.0.1:<PORT>/usage-switch/config
+curl -s http://127.0.0.1:<PORT>/usage-switch/go
+curl -s http://127.0.0.1:<PORT>/usage-switch/commandcode
+curl -s http://127.0.0.1:<PORT>/usage-switch/deepseek
 ```
 
-## 2. 推到 GitHub
+四条都应返回 `200` 与 JSON；`/usage-switch/commandcode` 需要 `COMMAND_CODE_API_KEY`，`/usage-switch/deepseek` 需要 DSH 账号已登录。
+
+## 2. 发到自己的仓库
 
 ```bash
-cd dsh-opencode-go-usage-gated
-git init -b main
+cd dsh-usage-switch
 git add -A
-git commit -m "feat: dsh-opencode-go-usage-gated 1.0.0"
-# 在 GitHub 上建好同名空仓库后：
-git remote add origin https://github.com/<OWNER>/dsh-opencode-go-usage-gated.git
-git push -u origin main
+git commit -m "feat: <改动摘要>"
+git push
 ```
 
-仓库设置里加 topic `dsh-plugin`（收录 CI 会查），仓库需创建满 1 天。
-
-## 3. 发布 npm（推荐，非必需）
-
-推荐理由：预构建安装，省掉 `allowBuilds` 授权步骤；市场卡片能显示下载量。
+正式发布时再打标签（见第 5 节）：
 
 ```bash
-npm login
-npm publish --access public
+git tag -a v1.1.2 -m "dsh-usage-switch 1.1.2"
+git push origin v1.1.2
 ```
 
-发布后**按产物验证**，不要只信 `npm publish` 的提示：
+## 3. 更新自建索引
+
+插件市场靠 `catalog/index.json` 发现版本，改完代码要同步三处：
+
+```jsonc
+// catalog/index.json
+"version": "<新版本号>",
+"publishTimestamp": <当前 Unix 秒>,
+"commit": "<包含该版本的提交 sha>"
+```
+
+推送后 CDN 地址即为：
+
+```text
+https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
+```
+
+**本地验证**（用官方解析器，格式错了会直接抛错）：
 
 ```bash
-curl -s https://registry.npmjs.org/dsh-opencode-go-usage-gated | grep -o '"latest":"[^"]*"'
-# 必须是 1.0.0；新包有时先出现 0.0.0-stage 占位，需要再发一次
+node -e "const m=require('node:module');(async()=>{const p=await import('file:///D:/deepseek-harness/resources/app/dsh/node_modules/@deepseek-ai/dsh-plugin-market-index/lib/index.js');const fs=require('node:fs');const i=p.parseMarketIndex(JSON.parse(fs.readFileSync('catalog/index.json','utf8')),'https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json');console.log(i.plugins.map(x=>x.name+'@'+x.versions[0].version))})()"
 ```
 
-国内镜像（`registry.npmmirror.com`）可能长时间把占位版当 `latest`，
-必要时 `curl -X PUT https://registry.npmmirror.com/dsh-opencode-go-usage-gated/sync` 并等几分钟。
+## 4. 发布 npm（可选）
 
-## 4. 提交市场收录
-
-唯一渠道：给 `awesome-dsh-plugin/awesome-dsh-plugin` 提 PR，**只加一个文件**：
+非必需：市场卡片与 `github:` 安装都不依赖 npm。要发的话注意 **`dsh-usage-hub`、`dsh-model-usage`、`dsh-provider-quota` 已被别人占用**，本包名 `dsh-usage-switch` 是空闲的。
 
 ```bash
-git clone https://github.com/<你的账号>/awesome-dsh-plugin
-cd awesome-dsh-plugin
-cp ../dsh-opencode-go-usage-gated/market/awesome-dsh-plugin-entry.yml \
-   data/plugins/<OWNER>__dsh-opencode-go-usage-gated.yml
-# 编辑该文件：把 <OWNER> 换成真实账号，确认 icon 指向 raw.githubusercontent.com 上的 PNG
-git checkout -b add-dsh-opencode-go-usage-gated
-git add data/plugins/<OWNER>__dsh-opencode-go-usage-gated.yml
-git commit -m "Add <OWNER>/dsh-opencode-go-usage-gated"
-git push -u origin add-dsh-opencode-go-usage-gated
+npm login --registry=https://registry.npmjs.org
+npm publish --access public --registry=https://registry.npmjs.org
 ```
 
-CI 自动检查（写错会直接红叉）：
-
-- 文件名 = `url` 推出的 slug（`<owner>__<repo>.yml`）
-- `url` 是 `https://github.com/<owner>/<repo>` 形状
-- `category` 取值合法（这里是 `usage`）
-- `description.en` 非空、单行；含 `: ` 要加引号
-- `icon` 必须是 **GitHub 托管的位图**（png/jpg/webp），不收 SVG
-- 仓库 `package.json` 有 `dsh.bundle.patch`（本仓库有），仓库创建满 1 天
-
-人工评审看：代码是否与描述一致、分类是否贴切、是否与既有条目重复。
-现有生态里已有多个 OpenCode 用量插件，所以描述里**突出"按当前会话模型路由门控"**
-这一点，并在 README 的 Related projects 里点名同类项目（已写好），评审更容易判断差异。
-
-一个 PR 最多 3 条；合并后目录按日构建，站点与 npm 快照随后更新，不是立刻生效。
-
-## 5. 把本地依赖从 file: 换成 GitHub
+按产物验证：
 
 ```bash
-dsh plugin --profile desktop remove dsh-opencode-go-usage-gated
-dsh plugin --profile desktop add github:<OWNER>/dsh-opencode-go-usage-gated
+curl -s https://registry.npmjs.org/dsh-usage-switch | grep -o '"latest":"[^"]*"'
 ```
 
-## 6. 版本号
+## 5. 版本号
 
-`1.0.0` → 之后的改动按语义化版本递增；只在正式发布时改版本号，
-本地调试保持当前版本即可。
+只在**正式发布**时递增；本地修复、调试构建保持当前版本号不变。
+
+当前：`1.1.2`（1.1.0 合并 Command Code，1.1.1 改名，1.1.2 统一显示名）。
+
+## 6. 本地依赖切到 GitHub 源
+
+```bash
+plugin_manager remove_bundle  target=dsh-usage-switch
+plugin_manager install_bundle target=github:zhufei1000/dsh-usage-switch
+```
+
+装完刷新页面（`Ctrl+R`），侧栏底部按当前会话模型路由显示：GO 额度 / Command Code 额度 / DeepSeek 余额。

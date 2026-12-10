@@ -44,7 +44,7 @@ Add this index source in Settings → Plugin Market → Index sources, then sear
 https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
 ```
 
-The index is format-1 JSON generated from `catalog/index.json` in this repository, with each version pinned to a commit (not a floating branch), and it validates against the official `parseMarketIndex`. Once the community catalog lists the plugin, this source becomes optional.
+The index is format-1 JSON generated from `catalog/index.json` in this repository, with each version pinned to a commit (not a floating branch), and it validates against the official `parseMarketIndex`.
 
 ## Configuration
 
