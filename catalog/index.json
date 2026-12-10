@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "title": { "en": "Usage Hub", "zh": "用量中心" },
+  "title": { "en": "Usage Switch", "zh": "用量切换" },
   "description": {
     "en": "Self-hosted catalog for the dsh-usage-switch plugin.",
     "zh": "dsh-usage-switch 的自建插件索引。"
@@ -13,7 +13,7 @@
   "plugins": [
     {
       "name": "dsh-usage-switch",
-      "title": { "en": "Usage Hub", "zh": "用量中心" },
+      "title": { "en": "Usage Switch", "zh": "用量切换" },
       "description": {
         "en": "One sidebar seat for the model route in use: OpenCode GO quota, Command Code quota, or the DeepSeek account balance.",
         "zh": "侧边栏用量中心：按当前会话的模型路由显示 OpenCode GO 额度、Command Code 额度或 DeepSeek 余额。"
@@ -30,12 +30,12 @@
       },
       "versions": [
         {
-          "version": "1.1.1",
-          "publishTimestamp": 1796794590,
+          "version": "1.1.2",
+          "publishTimestamp": 1796901676,
           "source": {
             "type": "git",
             "url": "https://github.com/zhufei1000/dsh-usage-switch",
-            "commit": "322c583b86597377a3212945c73fe1a1d2943602"
+            "commit": "6c456de3414dabd3c2742ef94e5ac9c102b39692"
           },
           "engines": { "dsh": ">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0" }
         }
