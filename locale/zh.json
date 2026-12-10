@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "用量中心",
+    "title": "用量切换",
     "description": "侧边栏底部按当前会话的模型路由显示：OpenCode GO 额度、Command Code 额度，或 DeepSeek 余额；凭据留在宿主，浏览器只看数字。"
   }
 }

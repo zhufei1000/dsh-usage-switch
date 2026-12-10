@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-switch",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "One sidebar seat for the model route in use: OpenCode GO quota, Command Code quota, or the DeepSeek account balance.",
   "type": "module",
   "license": "MIT",

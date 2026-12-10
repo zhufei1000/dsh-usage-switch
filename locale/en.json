@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Usage Hub",
+    "title": "Usage Switch",
     "description": "Sidebar footer that follows the current Session's model route: OpenCode GO quota, Command Code quota, or the DeepSeek account balance. Credentials stay on the host; the browser only sees numbers."
   }
 }
