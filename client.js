@@ -379,6 +379,27 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
+		 * The Session the main view shows, read from the client session list.
+		 * 0.3 dropped the `useSessions` slot prop, so the list is the only
+		 * observable source of `retainedBy.mainView`.
+		 */
+		function useMainSessionId(ctx) {
+			const [id, setId] = React.useState(undefined);
+			React.useEffect(() => {
+				const sessions = typeof ctx?.get === 'function' ? (ctx.get('sessions') ?? ctx?.sessions) : ctx?.sessions;
+				const list = sessions?.list;
+				if (!list || typeof list.getSnapshot !== 'function') {
+					setId(undefined);
+					return undefined;
+				}
+				const pick = () => mainViewId(list.getSnapshot());
+				setId(pick());
+				return typeof list.subscribe === 'function' ? list.subscribe(() => setId(pick())) : undefined;
+			}, [ctx]);
+			return id;
+		}
+
+		/**
 		 * Subscribe to the model route of one Session. Absence (unknown Session,
 		 * missing projection, no `sessions` service) yields `undefined`.
 		 */
@@ -650,13 +671,13 @@ window.__ModuleLoader__.load({
 			const [open, setOpen] = React.useState(readOpen);
 			const [stamp, setStamp] = React.useState(0);
 
-			const sessionId = typeof props.useSessions === 'function' ? props.useSessions(mainViewId) : undefined;
+			const sessionId = useMainSessionId(ctx);
 			const route = useRoute(ctx, sessionId);
 			const gate = useGate(stamp);
 			const config = gateOf(gate);
 			// Fail closed: without a way to see the Session's route, stay hidden
 			// rather than claim a route this build cannot observe.
-			const observableRoute = observable(ctx) && typeof props.useSessions === 'function';
+			const observableRoute = observable(ctx);
 			const mode = observableRoute ? modeOf(route, config) : 'hidden';
 
 			const go = useResource(GO_ENDPOINT, mode === 'go', stamp);

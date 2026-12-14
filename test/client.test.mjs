@@ -43,6 +43,10 @@ const face = {
 }
 const sessionsStub = {
   binding: () => ({ session: { projections: { faceOf: () => face } } }),
+  list: {
+    getSnapshot: () => ({ byId: { s1: { retainedBy: { mainView: 1 } } } }),
+    subscribe: () => () => {},
+  },
 }
 let localeNamespace = null
 let appendedTo = null
@@ -113,7 +117,7 @@ assert.equal(refresh.props.children.type, 'svg', 'refresh renders an icon, not t
 assert.equal(refresh.props.title, 'refresh', 'tooltip keeps the word')
 
 // Fail closed: no Session route is observable, so nothing renders.
-assert.equal(render({ wide: true, t: (key) => key }), null, 'no useSessions prop hides')
+assert.equal(render({ wide: true, t: (key) => key }).props.className, 'gg-root', 'an empty main view still renders the gate fallback')
 const blindCtx = { ...ctx, get: () => undefined }
 const blindComponent = (() => {
   const plugins = definition.factory(fakeRequire)
