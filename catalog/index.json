@@ -37,7 +37,7 @@
             "url": "https://github.com/zhufei1000/dsh-usage-switch",
             "commit": "e15d7a06fc35a472da79ce7d96426bf51fa829d6"
           },
-          "engines": { "dsh": ">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0" }
+          "engines": { "dsh": "^0.3.0-rc.1" }
         }
       ]
     }
