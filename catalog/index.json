@@ -30,12 +30,12 @@
       },
       "versions": [
         {
-          "version": "1.1.2",
-          "publishTimestamp": 1796901676,
+          "version": "1.1.3",
+          "publishTimestamp": 1797213319,
           "source": {
             "type": "git",
             "url": "https://github.com/zhufei1000/dsh-usage-switch",
-            "commit": "6c456de3414dabd3c2742ef94e5ac9c102b39692"
+            "commit": "e15d7a06fc35a472da79ce7d96426bf51fa829d6"
           },
           "engines": { "dsh": ">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0" }
         }
