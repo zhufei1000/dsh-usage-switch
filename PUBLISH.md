@@ -67,20 +67,20 @@ https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
 node -e "const m=require('node:module');(async()=>{const p=await import('file:///D:/deepseek-harness/resources/app/dsh/node_modules/@deepseek-ai/dsh-plugin-market-index/lib/index.js');const fs=require('node:fs');const i=p.parseMarketIndex(JSON.parse(fs.readFileSync('catalog/index.json','utf8')),'https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json');console.log(i.plugins.map(x=>x.name+'@'+x.versions[0].version))})()"
 ```
 
-## 4. 发布 npm（可选）
+## 4. npm（已发布）
 
-非必需：市场卡片与 `github:` 安装都不依赖 npm。要发的话注意 **`dsh-usage-hub`、`dsh-model-usage`、`dsh-provider-quota` 已被别人占用**，本包名 `dsh-usage-switch` 是空闲的。
-
-```bash
-npm login --registry=https://registry.npmjs.org
-npm publish --access public --registry=https://registry.npmjs.org
+```
+包名      dsh-usage-switch
+最新版本  1.1.3   （2026-12-14 首发）
+tarball   19 个文件 / 115.9 kB，integrity sha512-dITgfFhY…
+安装      dsh plugin --profile desktop add dsh-usage-switch
 ```
 
-按产物验证：
+发布用的凭据：npm 账号 `zhufei1000`（邮箱 23599346@qq.com），登录需要邮箱 OTP；
+`~/.npmrc` 里放的是 **Granular Access Token**（All packages / Read and write / Bypass 2FA），
+**2026-12-21 到期**，到期前要重新生成，否则 `npm publish` 会 401。
 
-```bash
-curl -s https://registry.npmjs.org/dsh-usage-switch | grep -o '"latest":"[^"]*"'
-```
+重新发布：`pwsh -File tools/publish-npm.ps1`（先 `-DryRun` 看包内容）。
 
 ## 5. 版本号
 

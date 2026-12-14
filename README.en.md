@@ -22,6 +22,14 @@ One seat at the DSH sidebar foot that follows the current Session's model route 
 
 ## Install
 
+From npm (recommended: one tarball, integrity-checked):
+
+```bash
+dsh plugin --profile desktop add dsh-usage-switch
+```
+
+Or straight from the source repository:
+
 ```bash
 dsh plugin --profile desktop add github:zhufei1000/dsh-usage-switch
 ```

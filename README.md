@@ -22,6 +22,14 @@ DSH 侧边栏底部的**用量中心**：同一个位置，按当前会话的模
 
 ## 安装
 
+从 npm（推荐：单个 tarball、带 integrity 校验）：
+
+```bash
+dsh plugin --profile desktop add dsh-usage-switch
+```
+
+或直接从源码仓库：
+
 ```bash
 dsh plugin --profile desktop add github:zhufei1000/dsh-usage-switch
 ```
