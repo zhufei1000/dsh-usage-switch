@@ -736,13 +736,23 @@ window.__ModuleLoader__.load({
 			inject: ['slots', 'locale'],
 			apply(ctx) {
 				ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-usage-switch: strings');
-				ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-					name: 'sidebar.footer.action',
-					id: 'dsh-usage-switch',
-					order: 20,
-					label: 'Usage',
-					locale: NS,
-				}, boundWidget(ctx)));
+				// 0.3 removed `slots.inject`; the seat is declared by the sidebar
+				// shell, so register into it directly and let the entry own the
+				// disposer. A missing seat must not fail the whole plugin row.
+				ctx.effect(() => {
+					try {
+						return ctx.slots.register({
+							name: 'sidebar.footer.action',
+							id: 'dsh-usage-switch',
+							order: 20,
+							label: 'Usage',
+							locale: NS,
+						}, boundWidget(ctx));
+					} catch (error) {
+						console.warn('[dsh-usage-switch] footer seat unavailable:', error);
+						return () => {};
+					}
+				}, 'dsh-usage-switch: footer seat');
 			},
 		};
 	},

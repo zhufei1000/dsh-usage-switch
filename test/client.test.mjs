@@ -53,12 +53,8 @@ const ctx = {
   get: (name) => (name === 'sessions' ? sessionsStub : undefined),
   locale: { register: (namespace) => { localeNamespace = namespace; return () => {} } },
   slots: {
-    inject: (name, register) => {
-      appendedTo = name
-      register()
-      return () => {}
-    },
     register: (declaration, component) => {
+      appendedTo = declaration.name
       registration = declaration
       registeredComponent = component
       return () => {}
@@ -125,7 +121,6 @@ const blindComponent = (() => {
   plugins.apply({
     ...blindCtx,
     slots: {
-      inject: (name, register) => register(),
       register: (declaration, candidate) => { component = candidate; return () => {} },
     },
   })
