@@ -757,22 +757,40 @@ window.__ModuleLoader__.load({
 			inject: ['slots', 'locale'],
 			apply(ctx) {
 				ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-usage-switch: strings');
-				// 0.3 removed `slots.inject`; the seat is declared by the sidebar
-				// shell, so register into it directly and let the entry own the
-				// disposer. A missing seat must not fail the whole plugin row.
+				// 0.3 removed `slots.inject`, so the wait for the parent's slot
+				// declaration is ours: on a cold start the sidebar shell may not
+				// have declared `sidebar.footer.action` yet, and register() throws
+				// on an undeclared slot. Attach now if possible, otherwise attach
+				// from the declaration subscription.
 				ctx.effect(() => {
-					try {
-						return ctx.slots.register({
-							name: 'sidebar.footer.action',
-							id: 'dsh-usage-switch',
-							order: 20,
-							label: 'Usage',
-							locale: NS,
-						}, boundWidget(ctx));
-					} catch (error) {
-						console.warn('[dsh-usage-switch] footer seat unavailable:', error);
-						return () => {};
-					}
+					const seat = 'sidebar.footer.action';
+					const slots = ctx.slots;
+					let disposer = null;
+					let stopped = false;
+					const attach = () => {
+						if (stopped || disposer !== null) return;
+						if (typeof slots.spec === 'function' && slots.spec(seat) === undefined) return;
+						try {
+							disposer = slots.register({
+								name: seat,
+								id: 'dsh-usage-switch',
+								order: 20,
+								label: 'Usage',
+								locale: NS,
+							}, boundWidget(ctx));
+						} catch (error) {
+							console.warn('[dsh-usage-switch] footer seat unavailable:', error);
+						}
+					};
+					attach();
+					const off = disposer === null && typeof slots.subscribeDeclaration === 'function'
+						? slots.subscribeDeclaration(seat, attach)
+						: undefined;
+					return () => {
+						stopped = true;
+						if (typeof off === 'function') off();
+						if (typeof disposer === 'function') disposer();
+					};
 				}, 'dsh-usage-switch: footer seat');
 			},
 		};

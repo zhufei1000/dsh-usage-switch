@@ -73,6 +73,27 @@ assert.equal(registration.id, 'dsh-usage-switch')
 assert.equal(registration.order, 20)
 assert.equal(registration.locale, 'dsh-usage-switch')
 
+// Cold start: the sidebar shell has not declared the seat yet. Nothing may be
+// registered until the declaration subscription fires, then exactly once.
+{
+  let declared = false
+  const listeners = []
+  let coldRegistration = null
+  const coldPlugin = definition.factory(fakeRequire)
+  coldPlugin.apply({
+    ...ctx,
+    slots: {
+      spec: () => (declared ? {} : undefined),
+      subscribeDeclaration: (_key, listener) => { listeners.push(listener); return () => {} },
+      register: (declaration) => { coldRegistration = declaration; return () => {} },
+    },
+  })
+  assert.equal(coldRegistration, null, 'waits for the seat declaration')
+  declared = true
+  listeners.forEach((listener) => listener())
+  assert.equal(coldRegistration?.id, 'dsh-usage-switch', 'registers once the seat exists')
+}
+
 // The registered component only binds the Client context; render the inner
 // widget the way the slot renderer would.
 /** Fully render function components until a host element comes out. */
