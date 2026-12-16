@@ -52,6 +52,8 @@ let localeNamespace = null
 let appendedTo = null
 let registration = null
 let registeredComponent = null
+let detailRegistration = null
+let detailComponent = null
 const ctx = {
   effect: (factory) => { factory() },
   get: (name) => (name === 'sessions' ? sessionsStub : undefined),
@@ -59,9 +61,15 @@ const ctx = {
   slots: {
     inject: (_key, callback) => { callback(); return () => {} },
     register: (declaration, component) => {
-      appendedTo = declaration.name
-      registration = declaration
-      registeredComponent = component
+      if (declaration.name === 'sidebar.footer.action') {
+        appendedTo = declaration.name
+        registration = declaration
+        registeredComponent = component
+      }
+      if (declaration.name === 'plugins.detail.section') {
+        detailRegistration = declaration
+        detailComponent = component
+      }
       return () => {}
     },
   },
@@ -73,24 +81,27 @@ assert.equal(appendedTo, 'sidebar.footer.action')
 assert.equal(registration.id, 'dsh-usage-switch')
 assert.equal(registration.order, 20)
 assert.equal(registration.locale, 'dsh-usage-switch')
+assert.equal(detailRegistration.id, 'dsh-usage-switch:links', 'detail page gets its own contribution')
+assert.equal(detailRegistration.order, 10)
 
 // Cold start: the sidebar shell declares `sidebar.footer.action` only after the
 // plugins load, so `slots.inject` hands us a callback that runs at declaration
 // time rather than now.
 {
-  let pending = null
+  const pending = []
   let coldRegistration = null
   const coldPlugin = definition.factory(fakeRequire)
   coldPlugin.apply({
     ...ctx,
     slots: {
-      inject: (key, callback) => { pending = { key, callback }; return () => {} },
+      inject: (key, callback) => { pending.push({ key, callback }); return () => {} },
       register: (declaration) => { coldRegistration = declaration; return () => {} },
     },
   })
-  assert.equal(pending?.key, 'sidebar.footer.action', 'waits on the footer seat declaration')
+  assert.equal(pending[0]?.key, 'sidebar.footer.action', 'waits on the footer seat declaration')
+  assert.equal(pending[1]?.key, 'plugins.detail.section', 'waits on the detail-page section too')
   assert.equal(coldRegistration, null, 'waits for the seat declaration')
-  pending.callback()
+  pending[0].callback()
   assert.equal(coldRegistration?.id, 'dsh-usage-switch', 'registers once the seat exists')
 }
 
@@ -137,6 +148,29 @@ assert.equal(refresh.props['aria-busy'], 'false')
 assert.equal(refresh.props.children.type, 'svg', 'refresh renders an icon, not text')
 assert.equal(refresh.props.title, 'refresh', 'tooltip keeps the word')
 
+// Detail page: badge links for our own bundle page, nothing for any other subject.
+const detailSubject = {
+  kind: 'bundle',
+  pkg: { name: 'dsh-usage-switch', version: '1.1.6', installed: true, official: false, enabled: true, availability: 'installation', rows: [] },
+}
+const detail = deepRender(detailComponent({ subject: detailSubject, t: (key) => key }))
+assert.equal(detail.type, 'section')
+const detailChildren = detail.props.children
+assert.equal(detailChildren[0].props.children, 'detail.links', 'section is titled')
+const badges = detailChildren[1].props.children
+assert.equal(badges.length, 4, 'four badges')
+assert.equal(badges[0].props.href, 'https://www.npmjs.com/package/dsh-usage-switch')
+assert.ok(badges[0].props.children.props.src.includes('img.shields.io/npm/dm/dsh-usage-switch'), 'downloads badge')
+assert.equal(badges[1].props.href, 'https://github.com/zhufei1000/dsh-usage-switch/stargazers')
+assert.ok(badges[1].props.children.props.src.includes('github/stars'), 'stars badge')
+const plainLinks = detailChildren[2].props.children
+assert.equal(plainLinks.length, 3)
+assert.equal(plainLinks[0].props.href, 'https://www.npmjs.com/package/dsh-usage-switch')
+assert.equal(plainLinks[1].props.href, 'https://github.com/zhufei1000/dsh-usage-switch')
+assert.equal(plainLinks[2].props.href, 'https://awesome-dsh-plugin.com/p/zhufei1000/dsh-usage-switch/')
+assert.equal(detailComponent({ subject: { kind: 'item', id: 'some-other' } }), null, 'other subjects render nothing')
+assert.equal(detailComponent({}), null, 'no subject renders nothing')
+
 // Fail closed: no Session route is observable, so nothing renders.
 assert.equal(render({ wide: true, t: (key) => key }).props.className, 'gg-root', 'an empty main view still renders the gate fallback')
 const blindCtx = { ...ctx, get: () => undefined }
@@ -147,7 +181,10 @@ const blindComponent = (() => {
     ...blindCtx,
     slots: {
       inject: (_key, callback) => { callback(); return () => {} },
-      register: (declaration, candidate) => { component = candidate; return () => {} },
+      register: (declaration, candidate) => {
+        if (declaration.name === 'sidebar.footer.action') component = candidate
+        return () => {}
+      },
     },
   })
   return component

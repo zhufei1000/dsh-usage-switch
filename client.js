@@ -21,6 +21,10 @@ window.__ModuleLoader__.load({
 		const { jsx, jsxs } = require('react/jsx-runtime');
 
 		const NS = 'dsh-usage-switch';
+		const PACKAGE_NAME = 'dsh-usage-switch';
+		const NPM_URL = 'https://www.npmjs.com/package/dsh-usage-switch';
+		const REPO_URL = 'https://github.com/zhufei1000/dsh-usage-switch';
+		const CATALOG_URL = 'https://awesome-dsh-plugin.com/p/zhufei1000/dsh-usage-switch/';
 		const CONFIG_ENDPOINT = '/usage-switch/config';
 		const GO_ENDPOINT = '/usage-switch/go';
 		const CC_ENDPOINT = '/usage-switch/commandcode';
@@ -37,6 +41,10 @@ window.__ModuleLoader__.load({
 
 		// ── strings ───────────────────────────────────────────────────────────
 		const zh = {
+			'detail.links': '链接',
+			'detail.npm': 'npm 包页面',
+			'detail.repo': 'GitHub 仓库',
+			'detail.catalog': '社区目录条目',
 			'title.go': 'OpenCode GO',
 			'title.commandcode': 'Command Code',
 			'window.rolling': '滚动窗口 (5h)',
@@ -69,6 +77,10 @@ window.__ModuleLoader__.load({
 			'summary.requests': '{n} 次请求',
 		};
 		const en = {
+			'detail.links': 'Links',
+			'detail.npm': 'npm package',
+			'detail.repo': 'GitHub repository',
+			'detail.catalog': 'Community catalog entry',
 			'title.go': 'OpenCode GO',
 			'title.commandcode': 'Command Code',
 			'window.rolling': 'Rolling (5h)',
@@ -762,6 +774,56 @@ window.__ModuleLoader__.load({
 			return Bound;
 		}
 
+		/**
+		 * This bundle's own detail page (Settings → Plugins → the row's detail):
+		 * badge links to npm and the repository. Renders null for any other
+		 * subject, which is what the slot expects from an entry with nothing to
+		 * say about it.
+		 */
+		function DetailLinks(props) {
+			const subject = props?.subject;
+			if (subject === undefined || subject.kind !== 'bundle' || subject.pkg?.name !== PACKAGE_NAME) return null;
+			const t = typeof props.t === 'function'
+				? props.t
+				: (key) => ({ 'detail.links': 'Links', 'detail.npm': 'npm', 'detail.repo': 'GitHub', 'detail.catalog': 'Catalog' })[key] ?? key;
+			const badge = (href, alt, src) => jsx('a', {
+				href,
+				target: '_blank',
+				rel: 'noopener noreferrer',
+				style: { display: 'inline-flex', lineHeight: 0 },
+				children: jsx('img', { alt, src, style: { height: '20px' } }),
+			});
+			const link = (href, text) => jsx('a', {
+				href,
+				target: '_blank',
+				rel: 'noopener noreferrer',
+				children: text,
+			});
+			return jsxs('section', {
+				style: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 0' },
+				children: [
+					jsx('div', { style: { fontWeight: 600 }, children: t('detail.links') }),
+					jsxs('div', {
+						style: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' },
+						children: [
+							badge(NPM_URL, 'npm downloads', 'https://img.shields.io/npm/dm/dsh-usage-switch?style=flat&logo=npm&label=npm%20downloads&color=brightgreen&labelColor=555'),
+							badge(`${REPO_URL}/stargazers`, 'GitHub stars', 'https://img.shields.io/github/stars/zhufei1000/dsh-usage-switch?style=flat&logo=github&label=Stars&color=yellow&labelColor=555'),
+							badge(NPM_URL, 'npm version', 'https://img.shields.io/npm/v/dsh-usage-switch?style=flat&logo=npm&label=npm&color=blue&labelColor=555'),
+							badge(CATALOG_URL, 'Awesome DSH Plugin', 'https://img.shields.io/badge/Awesome%20DSH%20Plugin-listed-8b5cf6?style=flat&labelColor=555'),
+						],
+					}),
+					jsxs('div', {
+						style: { display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '13px' },
+						children: [
+							link(NPM_URL, t('detail.npm')),
+							link(REPO_URL, t('detail.repo')),
+							link(CATALOG_URL, t('detail.catalog')),
+						],
+					}),
+				],
+			});
+		}
+
 		return {
 			inject: ['slots', 'locale', 'sessions'],
 			apply(ctx) {
@@ -779,6 +841,15 @@ window.__ModuleLoader__.load({
 					label: 'Usage',
 					locale: NS,
 				}, boundWidget(ctx)));
+				// Same wait for the plugin detail page: our own row's page gets the
+				// npm and repository links instead of a bare package name.
+				ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
+					name: 'plugins.detail.section',
+					id: 'dsh-usage-switch:links',
+					order: 10,
+					label: 'Links',
+					locale: NS,
+				}, DetailLinks));
 			},
 		};
 	},
