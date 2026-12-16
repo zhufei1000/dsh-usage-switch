@@ -368,14 +368,19 @@ window.__ModuleLoader__.load({
 			return undefined;
 		}
 
+		/** The client `sessions` service: the context lookup first, the injected property second. */
+		function sessionsOf(ctx) {
+			try {
+				const viaLookup = typeof ctx?.get === 'function' ? ctx.get('sessions') : undefined;
+				return viaLookup ?? ctx?.sessions;
+			} catch {
+				return ctx?.sessions;
+			}
+		}
+
 		/** Whether this build actually exposes the Session's model route. */
 		function observable(ctx) {
-			try {
-				if (typeof ctx?.get === 'function') return ctx.get('sessions') !== undefined;
-				return ctx?.sessions !== undefined;
-			} catch {
-				return false;
-			}
+			return sessionsOf(ctx) !== undefined;
 		}
 
 		/**
@@ -386,7 +391,7 @@ window.__ModuleLoader__.load({
 		function useMainSessionId(ctx) {
 			const [id, setId] = React.useState(undefined);
 			React.useEffect(() => {
-				const sessions = typeof ctx?.get === 'function' ? (ctx.get('sessions') ?? ctx?.sessions) : ctx?.sessions;
+				const sessions = sessionsOf(ctx);
 				const list = sessions?.list;
 				if (!list || typeof list.getSnapshot !== 'function') {
 					setId(undefined);
@@ -412,7 +417,7 @@ window.__ModuleLoader__.load({
 				}
 				let face = null;
 				try {
-					const sessions = typeof ctx.get === 'function' ? (ctx.get('sessions') ?? ctx.sessions) : ctx.sessions;
+					const sessions = sessionsOf(ctx);
 					const binding = sessions?.binding?.(sessionId);
 					face = binding?.session?.projections?.faceOf?.('modelSelection') ?? null;
 				} catch {
@@ -671,7 +676,11 @@ window.__ModuleLoader__.load({
 			const [open, setOpen] = React.useState(readOpen);
 			const [stamp, setStamp] = React.useState(0);
 
-			const sessionId = useMainSessionId(ctx);
+			// 0.3 still hands every occupant the standard `useSessions` selector
+			// hook; keep the injected sessions service as the fallback source.
+			const fromProps = typeof props.useSessions === 'function' ? props.useSessions(mainViewId) : undefined;
+			const fromCtx = useMainSessionId(ctx);
+			const sessionId = fromProps ?? fromCtx;
 			const route = useRoute(ctx, sessionId);
 			const gate = useGate(stamp);
 			const config = gateOf(gate);
@@ -754,44 +763,22 @@ window.__ModuleLoader__.load({
 		}
 
 		return {
-			inject: ['slots', 'locale'],
+			inject: ['slots', 'locale', 'sessions'],
 			apply(ctx) {
 				ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-usage-switch: strings');
-				// 0.3 removed `slots.inject`, so the wait for the parent's slot
-				// declaration is ours: on a cold start the sidebar shell may not
-				// have declared `sidebar.footer.action` yet, and register() throws
-				// on an undeclared slot. Attach now if possible, otherwise attach
-				// from the declaration subscription.
-				ctx.effect(() => {
-					const seat = 'sidebar.footer.action';
-					const slots = ctx.slots;
-					let disposer = null;
-					let stopped = false;
-					const attach = () => {
-						if (stopped || disposer !== null) return;
-						if (typeof slots.spec === 'function' && slots.spec(seat) === undefined) return;
-						try {
-							disposer = slots.register({
-								name: seat,
-								id: 'dsh-usage-switch',
-								order: 20,
-								label: 'Usage',
-								locale: NS,
-							}, boundWidget(ctx));
-						} catch (error) {
-							console.warn('[dsh-usage-switch] footer seat unavailable:', error);
-						}
-					};
-					attach();
-					const off = disposer === null && typeof slots.subscribeDeclaration === 'function'
-						? slots.subscribeDeclaration(seat, attach)
-						: undefined;
-					return () => {
-						stopped = true;
-						if (typeof off === 'function') off();
-						if (typeof disposer === 'function') disposer();
-					};
-				}, 'dsh-usage-switch: footer seat');
+				// 0.3: the sidebar entry declares `sidebar.footer.action` after the
+				// plugins load, and `register()` throws on a slot that is not
+				// declared yet. `slots.inject` is the service's own wait: it runs
+				// the callback now when the seat exists, otherwise when the
+				// declaring `register()` commits, and again on every later
+				// declaration. The registration lives in this plugin's fiber.
+				ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+					name: 'sidebar.footer.action',
+					id: 'dsh-usage-switch',
+					order: 20,
+					label: 'Usage',
+					locale: NS,
+				}, boundWidget(ctx)));
 			},
 		};
 	},

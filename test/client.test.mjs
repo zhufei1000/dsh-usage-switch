@@ -34,7 +34,7 @@ const fakeRequire = (id) => {
 }
 
 const plugin = definition.factory(fakeRequire)
-assert.deepEqual(plugin.inject, ['slots', 'locale'])
+assert.deepEqual(plugin.inject, ['slots', 'locale', 'sessions'])
 
 // ── 2. apply to a fake Client context ───────────────────────────────────────
 const face = {
@@ -57,6 +57,7 @@ const ctx = {
   get: (name) => (name === 'sessions' ? sessionsStub : undefined),
   locale: { register: (namespace) => { localeNamespace = namespace; return () => {} } },
   slots: {
+    inject: (_key, callback) => { callback(); return () => {} },
     register: (declaration, component) => {
       appendedTo = declaration.name
       registration = declaration
@@ -73,24 +74,23 @@ assert.equal(registration.id, 'dsh-usage-switch')
 assert.equal(registration.order, 20)
 assert.equal(registration.locale, 'dsh-usage-switch')
 
-// Cold start: the sidebar shell has not declared the seat yet. Nothing may be
-// registered until the declaration subscription fires, then exactly once.
+// Cold start: the sidebar shell declares `sidebar.footer.action` only after the
+// plugins load, so `slots.inject` hands us a callback that runs at declaration
+// time rather than now.
 {
-  let declared = false
-  const listeners = []
+  let pending = null
   let coldRegistration = null
   const coldPlugin = definition.factory(fakeRequire)
   coldPlugin.apply({
     ...ctx,
     slots: {
-      spec: () => (declared ? {} : undefined),
-      subscribeDeclaration: (_key, listener) => { listeners.push(listener); return () => {} },
+      inject: (key, callback) => { pending = { key, callback }; return () => {} },
       register: (declaration) => { coldRegistration = declaration; return () => {} },
     },
   })
+  assert.equal(pending?.key, 'sidebar.footer.action', 'waits on the footer seat declaration')
   assert.equal(coldRegistration, null, 'waits for the seat declaration')
-  declared = true
-  listeners.forEach((listener) => listener())
+  pending.callback()
   assert.equal(coldRegistration?.id, 'dsh-usage-switch', 'registers once the seat exists')
 }
 
@@ -146,6 +146,7 @@ const blindComponent = (() => {
   plugins.apply({
     ...blindCtx,
     slots: {
+      inject: (_key, callback) => { callback(); return () => {} },
       register: (declaration, candidate) => { component = candidate; return () => {} },
     },
   })

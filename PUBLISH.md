@@ -71,7 +71,7 @@ node -e "const m=require('node:module');(async()=>{const p=await import('file://
 
 ```
 包名      dsh-usage-switch
-最新版本  1.1.3   （2026-12-14 首发）
+最新版本  1.1.6   （2026-12-16 发布）
 tarball   19 个文件 / 115.9 kB，integrity sha512-dITgfFhY…
 安装      dsh plugin --profile desktop add dsh-usage-switch
 ```
