@@ -1,5 +1,13 @@
 # dsh-usage-switch
 
+<p>
+  <a href="https://www.npmjs.com/package/dsh-usage-switch"><img alt="npm downloads" src="https://img.shields.io/npm/dm/dsh-usage-switch?style=flat&logo=npm&label=npm%20downloads&color=brightgreen&labelColor=555"></a>
+  <a href="https://github.com/zhufei1000/dsh-usage-switch/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/zhufei1000/dsh-usage-switch?style=flat&logo=github&label=Stars&color=yellow&labelColor=555"></a>
+  <a href="https://www.npmjs.com/package/dsh-usage-switch"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-usage-switch?style=flat&logo=npm&label=npm&color=blue&labelColor=555"></a>
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="DSH" src="https://img.shields.io/badge/DSH-%5E0.3.0-2f6fed?style=flat&labelColor=555"></a>
+  <a href="https://awesome-dsh-plugin.com/p/zhufei1000/dsh-usage-switch/"><img alt="Awesome DSH Plugin" src="https://img.shields.io/badge/Awesome%20DSH%20Plugin-listed-8b5cf6?style=flat&labelColor=555"></a>
+</p>
+
 One seat at the DSH sidebar foot that follows the current Session's model route and shows the matching vendor's numbers — and nothing at all on routes it does not own.
 
 | Route in use | Shown |
