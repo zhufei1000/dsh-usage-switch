@@ -54,6 +54,26 @@ assert.deepEqual(partial.failures, ['credits: 502'])
 assert.throws(() => foldCommandCode({ failures: ['summary: timeout'] }), /Command Code quota unavailable/)
 assert.throws(() => foldCommandCode({}), /Command Code quota unavailable/)
 
+// A failed credits read is unknown, never "100% used": one flaky /alpha read
+// must not report an exhausted month.
+const noCredits = foldCommandCode({ summary: { totalCredits: 10, totalCost: 10 }, failures: ['credits: 502'] })
+assert.equal(noCredits.usage.monthly.percent, null, 'month unknown without the credits read')
+assert.equal(noCredits.usage.monthly.status, 'unknown')
+assert.equal(noCredits.usage.rolling.percent, null)
+assert.equal(noCredits.usage.weekly.percent, null)
+assert.equal(noCredits.summary.used, 10, 'the summary read still shows the spend')
+assert.equal(noCredits.summary.remaining, null, 'remaining unknown, not zero')
+assert.equal(noCredits.summary.cap, null)
+assert.deepEqual(noCredits.failures, ['credits: 502'])
+
+// A failed summary read is unknown too, not 0% used.
+const noSummary = foldCommandCode({ credits: { credits: { monthlyCredits: 5 } }, failures: ['summary: timeout'] })
+assert.equal(noSummary.usage.monthly.percent, null)
+assert.equal(noSummary.usage.monthly.status, 'unknown')
+assert.equal(noSummary.usage.rolling.percent, null, 'a payload without window limits stays unknown')
+assert.equal(noSummary.summary.used, null)
+assert.equal(noSummary.summary.remaining, 5)
+
 // Chat text.
 const text = summarizeCommandCode(folded, 'zh')
 assert.match(text, /Command Code/)

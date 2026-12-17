@@ -64,6 +64,7 @@ window.__ModuleLoader__.load({
 			'time.days': '{n}天{m}小时',
 			'time.title': '本窗口时间进度：已流逝 {pct}%',
 			'status.limited': '已用尽',
+			'status.exhausted': '已用完',
 			'status.other': '{status}',
 			'balance.name': 'DeepSeek',
 			'balance.label': '余额',
@@ -100,6 +101,7 @@ window.__ModuleLoader__.load({
 			'time.days': '{n}d{m}h',
 			'time.title': 'Window time: {pct}% elapsed',
 			'status.limited': 'Rate limited',
+			'status.exhausted': 'used up',
 			'status.other': '{status}',
 			'balance.name': 'DeepSeek',
 			'balance.label': 'Balance',
@@ -583,9 +585,13 @@ window.__ModuleLoader__.load({
 		function Row({ row, t }) {
 			const elapsed = elapsedOf(row.resetsAt, row.key);
 			const label = LABELLED.includes(row.key) ? t(`window.${row.key}`) : humanize(row.key);
+			// A spent window says so in the user's language instead of leaking
+			// the host's status token into the countdown slot.
 			const tail = row.status === 'ok'
 				? remaining(row.resetsAt, t)
-				: row.status === 'rate-limited' ? t('status.limited') : row.status;
+				: row.status === 'rate-limited' ? t('status.limited')
+					: row.status === 'exhausted' ? t('status.exhausted')
+						: row.status;
 			return jsxs('div', {
 				className: 'gg-row',
 				children: [
@@ -634,7 +640,7 @@ window.__ModuleLoader__.load({
 		 * The quota panel both GO and Command Code use: rail badge, collapsible
 		 * body, optional footer summary.
 		 */
-		function QuotaPanel({ t, name, payload, failure, busy, open, onToggle, onRefresh, wide, footer }) {
+		function QuotaPanel({ t, name, short, payload, failure, busy, open, onToggle, onRefresh, wide, footer }) {
 			const rows = windowRows(payload);
 			const monthly = rows.find((row) => row.key === 'monthly') ?? rows[rows.length - 1] ?? null;
 
@@ -643,7 +649,7 @@ window.__ModuleLoader__.load({
 					className: 'gg-rail',
 					title: monthly === null ? t('rail.plain', { name }) : t('rail.title', { name, pct: Math.round(monthly.percent) }),
 					style: monthly === null ? undefined : { color: toneOf(monthly.percent) },
-					children: monthly === null ? 'GO' : `${Math.round(monthly.percent)}%`,
+					children: monthly === null ? (short ?? 'GO') : `${Math.round(monthly.percent)}%`,
 				});
 			}
 
@@ -756,6 +762,7 @@ window.__ModuleLoader__.load({
 			return jsx(QuotaPanel, {
 				t,
 				name: t(mode === 'go' ? 'title.go' : 'title.commandcode'),
+				short: mode === 'go' ? 'GO' : 'CC',
 				payload: active.payload,
 				failure: active.failure,
 				busy: active.busy,

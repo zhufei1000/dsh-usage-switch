@@ -204,6 +204,8 @@ export function apply(ctx, config = {}) {
 	const cache = new Map();
 	/** @type {Map<string, Promise<unknown>>} */
 	const inflight = new Map();
+	/** A transient read failure keeps showing the last good reading for this long. */
+	const STALE_MS = 5 * 60_000;
 
 	/**
 	 * Resolve a credential, with a message the chat command can print.
@@ -233,12 +235,25 @@ export function apply(ctx, config = {}) {
 		const running = inflight.get(vendor);
 		if (running !== undefined) return running;
 		const pending = load().then((payload) => {
-			cache.set(vendor, { at: Date.now(), payload });
+			// A partial reading (some /alpha reads failed) must not replace a
+			// complete one: the older numbers are better than a hole.
+			const partial = Array.isArray(/** @type {any} */ (payload)?.failures)
+				&& /** @type {any} */ (payload).failures.length > 0;
+			if (!partial) cache.set(vendor, { at: Date.now(), payload });
 			return payload;
 		});
 		inflight.set(vendor, pending);
 		try {
-			return await pending;
+			const payload = await pending;
+			const partial = Array.isArray(/** @type {any} */ (payload)?.failures)
+				&& /** @type {any} */ (payload).failures.length > 0;
+			const last = cache.get(vendor);
+			if (partial && last !== undefined && Date.now() - last.at < STALE_MS) return last.payload;
+			return payload;
+		} catch (error) {
+			const last = cache.get(vendor);
+			if (last !== undefined && Date.now() - last.at < STALE_MS) return last.payload;
+			throw error;
 		} finally {
 			if (inflight.get(vendor) === pending) inflight.delete(vendor);
 		}
