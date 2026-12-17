@@ -19,6 +19,15 @@ DSH 侧边栏底部的**用量中心**：同一个位置，按当前会话的模
 
 > 独立的 DSH 插件实现。三个数据源都在宿主进程里读取，浏览器只拿到数字。
 
+## 截图
+
+| OpenCode GO | Command Code |
+|---|---|
+| ![OpenCode GO 额度面板](assets/screenshot-opencode-go.png) | ![Command Code 额度面板](assets/screenshot-commandcode.png) |
+| 5 小时 / 周 / 月三窗口额度；折叠一行读数，展开带配额条、时间条与重置倒计时。 | 同样的三窗口，外加套餐与「$已用 / $总额」摘要（图中为 GOAT 套餐）。 |
+
+> 侧栏底部同一个位置，跟着当前会话的模型路由切换：OpenCode GO → Command Code → DeepSeek 余额，其它 provider 下隐藏且不轮询。
+
 ## 数据从哪来
 
 - **OpenCode GO**：`<goGateway>/v1/usage`，Bearer 用 `goCredentialRef`（默认 `OPENCODE_GO_API_KEY`）。

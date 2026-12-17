@@ -19,6 +19,15 @@ One seat at the DSH sidebar foot that follows the current Session's model route 
 
 > An independent DSH plugin. All three readings happen in the host process; the browser only receives numbers.
 
+## Screenshots
+
+| OpenCode GO | Command Code |
+|---|---|
+| ![OpenCode GO quota panel](assets/screenshot-opencode-go.png) | ![Command Code quota panel](assets/screenshot-commandcode.png) |
+| Three quota windows — 5-hour, weekly and monthly. One dense line when collapsed; bars, a time track and a reset countdown when expanded. | The same three windows, plus the plan and a `$used / $cap` summary (GOAT plan shown). |
+
+> One seat at the sidebar foot that follows the current Session's model route: OpenCode GO → Command Code → DeepSeek balance, and nothing at all on any other provider.
+
 ## Where the numbers come from
 
 - **OpenCode GO**: `<goGateway>/v1/usage` with a Bearer key from `goCredentialRef` (default `OPENCODE_GO_API_KEY`).
