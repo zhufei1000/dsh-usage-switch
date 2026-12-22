@@ -129,7 +129,9 @@ const head = panelChildren.find((child) => child?.props?.className === 'gg-head'
 assert.ok(head, 'header row rendered')
 assert.equal(head.props.onClick, undefined, 'header itself is not a click target anymore')
 // Collapsed header must still show the numbers: that is what the footer is for.
-const dense = head.props.children[1].props.children
+// (The head's right slot is [live-speed chip, dense text]; the chip stays
+// empty until a request streams.)
+const dense = head.props.children[1].props.children[1]
 assert.equal(dense.props.className, 'gg-dense', 'collapsed header carries the dense reading')
 assert.equal(dense.props.children, 'loading', 'empty reading says why')
 
@@ -138,7 +140,7 @@ fakeWindow.localStorage.getItem = () => '1'
 const expanded = render({ wide: true, useSessions, t: (key) => key })
 fakeWindow.localStorage.getItem = () => null
 const expandedHead = expanded.props.children.find((child) => child?.props?.className === 'gg-head')
-const refreshComponent = expandedHead.props.children[1].props.children
+const refreshComponent = expandedHead.props.children[1].props.children[1]
 assert.equal(refreshComponent.type.name, 'RefreshButton', 'refresh is the shared icon button')
 const refresh = refreshComponent.type(refreshComponent.props)
 assert.equal(refresh.type, 'button', 'refresh renders a button')
@@ -370,5 +372,158 @@ assert.equal(collapsedNodes[1].props.className, 'gg-sep')
 
 // The footer must not light up as one block: no panel-wide hover rule.
 assert.ok(!source.includes('.gg-root:hover'), 'no panel-wide hover')
+
+// Collapsed while streaming: bare percentages (names become tooltips) plus the
+// live speed, so the one-line reading keeps every number.
+const bareNodes = denseNodes(rows, t, true)
+assert.equal(bareNodes.length, rows.length * 2 - 1, 'still dot-separated')
+assert.equal(bareNodes[0].props.className, 'gg-dense-pct')
+assert.match(bareNodes[0].props.title, /window\.rolling 9%/, 'tooltip carries the window name')
+assert.equal(bareNodes[1].props.className, 'gg-sep')
+assert.equal(bareNodes[0].props.children, '9%')
+
+const quotaStart = source.indexOf('\t\tfunction QuotaPanel(')
+const quotaWidgetStart = source.indexOf('\t\tfunction Widget(')
+assert.ok(quotaStart > 0 && quotaWidgetStart > quotaStart, 'QuotaPanel source found')
+const QuotaPanel = new Function(
+  'React', 'jsx', 'jsxs', 'windowRows', 'denseNodes', 'Row', 'RefreshButton', 'HandleBar', 'toneOf', 'speedText', 'speedTitle',
+  `${source.slice(quotaStart, quotaWidgetStart)}
+   return QuotaPanel;`,
+)(fakeReact, makeElement, makeElement, windowRows, denseNodes, () => null, () => null, () => null, toneOf,
+  (tps) => {
+    const value = Number(tps)
+    if (!Number.isFinite(value) || value <= 0) return '0'
+    return value >= 10 ? String(Math.round(value)) : value.toFixed(1)
+  },
+  () => 'speed.title')
+
+const streamingPanel = QuotaPanel({
+  t,
+  name: 'Command Code',
+  short: 'CC',
+  payload: { usage: { rolling: { percent: 2 }, weekly: { percent: 22 }, monthly: { percent: 19 } } },
+  failure: null,
+  busy: false,
+  open: false,
+  onToggle: () => {},
+  onRefresh: () => {},
+  wide: true,
+  footer: null,
+  speed: { tps: 42.4, exact: true },
+})
+const streamingHead = streamingPanel.props.children.find((child) => child?.props?.className === 'gg-head')
+const streamingDense = streamingHead.props.children[1].props.children[1]
+assert.equal(streamingDense.props.className, 'gg-dense')
+const streamingNodes = streamingDense.props.children
+assert.ok(Array.isArray(streamingNodes), 'dense line becomes a node list')
+assert.equal(streamingNodes.at(-1).props.className, 'gg-speed', 'speed is the last token on the line')
+assert.equal(streamingNodes.at(-1).props.children, 'speed.label:{"tps":"42"}')
+assert.ok(!streamingNodes.some((node) => node?.props?.className === 'gg-dense-pair'), 'labels give way to speed')
+assert.equal(
+  streamingNodes.filter((node) => node?.props?.className === 'gg-dense-pct').length,
+  3,
+  'all three percentages stay on the line',
+)
+assert.equal(streamingNodes.at(-1).props.title, 'speed.title', 'chip tooltip explains instantaneous speed')
+// A zero reading is still rendered: 0 must read as 0, never as a stale average.
+const zeroPanel = QuotaPanel({
+  t, name: 'Command Code', short: 'CC',
+  payload: { usage: { rolling: { percent: 2 }, weekly: { percent: 22 }, monthly: { percent: 19 } } },
+  failure: null, busy: false, open: false, onToggle: () => {}, onRefresh: () => {}, wide: true, footer: null,
+  speed: { tps: 0 },
+})
+const zeroNodes = zeroPanel.props.children.find((child) => child?.props?.className === 'gg-head')
+  .props.children[1].props.children[1].props.children
+assert.equal(zeroNodes.at(-1).props.className, 'gg-speed gg-speed--idle', 'zero is shown, muted')
+assert.equal(zeroNodes.at(-1).props.children, 'speed.label:{"tps":"0"}')
+// Idle collapsed panels keep the labeled pairs.
+const idleDense = QuotaPanel({
+  t, name: 'Command Code', short: 'CC',
+  payload: { usage: { rolling: { percent: 2 }, weekly: { percent: 22 }, monthly: { percent: 19 } } },
+  failure: null, busy: false, open: false, onToggle: () => {}, onRefresh: () => {}, wide: true, footer: null,
+}).props.children.find((child) => child?.props?.className === 'gg-head').props.children[1].props.children[1]
+assert.ok(idleDense.props.children.some((node) => node?.props?.className === 'gg-dense-pair'), 'labels return when idle')
+
+// ── instantaneous speed ─────────────────────────────────────────────────────
+// The widget reads the Session's client event window, whose transient rows
+// carry the model chunks before `assistant/message` settles them. Only tokens
+// that arrived inside the trailing window count, so pauses read 0 instead of
+// being smoothed into an average.
+const speedStart = source.indexOf('\t\tfunction tokenWeight(')
+const gateStart = source.indexOf('\t\t/**\n\t\t * Read the gate lists')
+assert.ok(speedStart > 0 && gateStart > speedStart, 'speed helpers found')
+const { instantSpeed, speedText } = new Function(
+  'React', 'window', 'jsx', 'jsxs',
+  `const SPEED_WINDOW_MS = 1000;
+   ${source.slice(speedStart, gateStart)}
+   return { instantSpeed, speedText };`,
+)(fakeReact, fakeWindow, makeElement, makeElement)
+
+const chunkEntry = (attemptId, time, chunk) => ({
+  type: 'transient',
+  event: { type: 'assistant/live-chunk', seq: time, time, data: { attemptId, turn: 1, step: 1, chunk } },
+})
+const text = (attemptId, time, value) => chunkEntry(attemptId, time, { type: 'text-delta', index: 0, text: value })
+const durable = { type: 'event', event: { type: 'assistant/message', seq: 9, time: 9, data: {} } }
+
+// 12 ASCII characters ≈ 3 tokens; every chunk is inside the 1 s window.
+assert.equal(instantSpeed([
+  text('a1', 0, 'abcd'),
+  text('a1', 500, 'efgh'),
+  text('a1', 1000, 'ijkl'),
+], 1000).tps, 3, 'three tokens in the last second')
+
+// The same stream read 1.6 s later is silent: no old average survives.
+assert.equal(instantSpeed([
+  text('a1', 0, 'abcd'),
+  text('a1', 500, 'efgh'),
+  text('a1', 1000, 'ijkl'),
+], 2600).tps, 0, 'no tokens inside the window → 0')
+
+// A pause mid-answer is 0 as well: tokens at 0–500 ms, read at 2 s.
+assert.equal(instantSpeed([text('a2', 0, 'abcd'), text('a2', 500, 'efgh')], 2000).tps, 0,
+  'a stalled stream reads 0')
+
+// CJK is denser: 15 characters ≈ 10 tokens over the second.
+assert.equal(instantSpeed([
+  chunkEntry('a3', 0, { type: 'reasoning-delta', index: 0, text: '一'.repeat(15) }),
+], 1000).tps, 10)
+
+// Provider usage rescales the character estimate (3 estimated → 6 exact).
+assert.equal(instantSpeed([
+  text('b1', 0, 'abcd'), text('b1', 500, 'efgh'), text('b1', 900, 'ijkl'),
+  chunkEntry('b1', 900, { type: 'usage', usage: { outputTokens: 6 } }),
+], 1000).tps, 6, 'usage total rescales the window without counting itself')
+
+// Tool arguments are output tokens too.
+assert.equal(instantSpeed([
+  chunkEntry('c1', 0, { type: 'tool-call-delta', index: 0, id: 'x', name: 'read', argumentsDelta: '' }),
+  chunkEntry('c1', 0, { type: 'tool-call-delta', index: 0, id: 'x', argumentsDelta: 'x'.repeat(32) }),
+], 1000).tps, 8)
+
+// Only the newest attempt is measured.
+assert.equal(instantSpeed([
+  text('old', 0, 'x'.repeat(4000)),
+  text('new', 0, 'abcd'),
+  text('new', 500, 'efgh'),
+], 500).tps, 4)
+
+// A stream younger than the window reports over its own age: 8 ASCII chars
+// (2 tokens) in 0.5 s is 4 tok/s, not 2 tok/s over a full second.
+assert.equal(instantSpeed([text('d1', 500, 'abcdefgh')], 1000).tps, 4,
+  'young stream divides by its own age')
+
+// No live attempt, no tokens: zero.
+assert.equal(instantSpeed([], 1000).tps, 0)
+assert.equal(instantSpeed([durable], 1000).tps, 0, 'settled history is not live')
+assert.equal(instantSpeed([chunkEntry('e1', 0, { type: 'finish', reason: 'stop' })], 1000).tps, 0,
+  'finish chunks produce no tokens')
+
+// Display rounding.
+assert.equal(speedText(42.4), '42')
+assert.equal(speedText(9.94), '9.9')
+assert.equal(speedText(0), '0')
+assert.ok(source.includes("'speed.title'"), 'tooltip explains the window')
+assert.ok(!source.includes('speed.last'), 'no last-answer average remains')
 
 console.log('client-test: PASS')

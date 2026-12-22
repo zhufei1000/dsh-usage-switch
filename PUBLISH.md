@@ -71,7 +71,7 @@ node -e "const m=require('node:module');(async()=>{const p=await import('file://
 
 ```
 包名      dsh-usage-switch
-最新版本  1.1.7   （2026-12-17 发布）
+最新版本  1.1.8   （2026-12-22 发布）
 tarball   19 个文件 / 115.9 kB，integrity sha512-dITgfFhY…
 安装      dsh plugin --profile desktop add dsh-usage-switch
 ```
@@ -86,7 +86,7 @@ tarball   19 个文件 / 115.9 kB，integrity sha512-dITgfFhY…
 
 只在**正式发布**时递增；本地修复、调试构建保持当前版本号不变。
 
-当前：`1.1.7`（1.1.4–1.1.6 修 0.3 客户端槽位注册与 Command Code 读失败误报；1.1.7 增加 Command Code 密钥自动发现、插件详情页链接与双语截图）。
+当前：`1.1.8`（1.1.7 增加 Command Code 密钥自动发现、详情页链接与双语截图；1.1.8 增加三面板通用的瞬时 tok/s 速度徽标）。
 
 ## 6. 本地依赖切到 GitHub 源
 

@@ -19,6 +19,8 @@ One seat at the DSH sidebar foot that follows the current Session's model route 
 
 > An independent DSH plugin. All three readings happen in the host process; the browser only receives numbers.
 
+The panel header, the collapsed one-liner and the DeepSeek balance row all carry an **instantaneous speed** chip: tokens generated in the last second, dropping to zero when nothing arrives — never an average.
+
 ## Screenshots
 
 | OpenCode GO | Command Code |

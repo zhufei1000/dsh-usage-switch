@@ -31,6 +31,10 @@ window.__ModuleLoader__.load({
 		const BALANCE_ENDPOINT = '/usage-switch/deepseek';
 		const OPEN_KEY = 'dsh-usage-switch:expanded';
 		const POLL_MS = 60_000;
+		/** The live chunk window moves per token; 400 ms is smooth without rerendering per chunk. */
+		const SPEED_POLL_MS = 400;
+		/** Instantaneous speed counts only tokens that arrived inside this trailing window. */
+		const SPEED_WINDOW_MS = 1000;
 		const FALLBACK_PROVIDERS = ['opencode-go'];
 		const FALLBACK_DEEPSEEK = ['deepseek-account', 'deepseek'];
 		const FALLBACK_COMMANDCODE = ['commandcode'];
@@ -76,6 +80,8 @@ window.__ModuleLoader__.load({
 			'rail.plain': '{name}',
 			'summary.money': '{used} / {cap}',
 			'summary.requests': '{n} 次请求',
+			'speed.label': '{tps} tok/s',
+			'speed.title': '瞬时速度：最近 1 秒生成的 token 数（{tps} tok/s，流式阶段按字符估算）',
 		};
 		const en = {
 			'detail.links': 'Links',
@@ -113,6 +119,8 @@ window.__ModuleLoader__.load({
 			'rail.plain': '{name}',
 			'summary.money': '{used} / {cap}',
 			'summary.requests': '{n} requests',
+			'speed.label': '{tps} tok/s',
+			'speed.title': 'Instantaneous speed: tokens generated in the last second ({tps} tok/s, estimated from characters while streaming)',
 		};
 
 		// ── stylesheet (injected once; replaced on a module re-evaluation) ─────
@@ -135,6 +143,8 @@ window.__ModuleLoader__.load({
 				'.gg-handle-bar:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px;border-radius:4px}',
 				'.gg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;line-height:18px;user-select:none}',
 				'.gg-head-right{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}',
+				'.gg-speed{flex:0 0 auto;font-size:10px;line-height:14px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);white-space:nowrap;cursor:default}',
+				'.gg-speed--idle{color:var(--dsw-alias-label-tertiary)}',
 				'.gg-dense{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow:hidden;white-space:nowrap;font-size:10px;line-height:14px;font-variant-numeric:tabular-nums}',
 				'.gg-dense-pair{display:inline-flex;align-items:center;gap:3px}',
 				'.gg-dense-label{color:var(--dsw-alias-label-secondary)}',
@@ -276,10 +286,21 @@ window.__ModuleLoader__.load({
 		}
 
 		/** Collapsed line: `label percent` per window, tinted like its bar. */
-		function denseNodes(rows, t) {
+		function denseNodes(rows, t, bare) {
 			const out = [];
 			for (const row of rows) {
 				if (out.length > 0) out.push(jsx('span', { className: 'gg-sep', children: '·' }, `sep-${row.key}`));
+				if (bare === true) {
+					// Collapsed while a response streams: percentages only, with the
+					// window name in the tooltip, so the live speed fits on the line.
+					out.push(jsx('span', {
+						className: 'gg-dense-pct',
+						title: `${LABELLED.includes(row.key) ? t(`window.${row.key}`) : humanize(row.key)} ${Math.round(row.percent)}%`,
+						style: { color: toneOf(row.percent) },
+						children: `${Math.round(row.percent)}%`,
+					}, row.key));
+					continue;
+				}
 				out.push(jsxs('span', {
 					className: 'gg-dense-pair',
 					children: [
@@ -445,6 +466,158 @@ window.__ModuleLoader__.load({
 				return face.subscribe(() => setRoute(face.getSnapshot()));
 			}, [ctx, sessionId]);
 			return route;
+		}
+
+		/** Weighted output tokens for one streamed string: CJK ~1.5 chars/token, the rest ~4. */
+		function tokenWeight(text) {
+			if (typeof text !== 'string' || text.length === 0) return 0;
+			let cjk = 0;
+			let other = 0;
+			for (const char of text) {
+				const code = char.codePointAt(0) ?? 0;
+				const wide = (code >= 0x3040 && code <= 0x30ff)
+					|| (code >= 0x3400 && code <= 0x4dbf)
+					|| (code >= 0x4e00 && code <= 0x9fff)
+					|| (code >= 0xac00 && code <= 0xd7af)
+					|| (code >= 0xf900 && code <= 0xfaff)
+					|| (code >= 0xff00 && code <= 0xffef);
+				if (wide) cjk += 1;
+				else other += 1;
+			}
+			return cjk / 1.5 + other / 4;
+		}
+
+		/**
+		 * Instantaneous output speed of the newest assistant attempt.
+		 *
+		 * Only tokens whose chunk arrived within the last SPEED_WINDOW_MS count,
+		 * so a pause inside a reasoning block reads as 0 instead of being
+		 * averaged away by everything produced before it. The provider's exact
+		 * `usage` total, when it arrives, rescales the per-chunk character
+		 * estimates; the usage chunk itself is never counted as new tokens.
+		 * @param entries - `binding.eventSource.getSnapshot().entries`.
+		 * @param now - wall clock in milliseconds.
+		 * @returns `{tps}`; 0 when no tokens arrived inside the window.
+		 */
+		function instantSpeed(entries, now) {
+			if (!Array.isArray(entries) || entries.length === 0) return { tps: 0 };
+			let attemptId;
+			let firstToken = null;
+			let total = 0;
+			let recent = 0;
+			let exact = null;
+			const windowStart = now - SPEED_WINDOW_MS;
+			// The live tail is short; a long durable history behind it never needs
+			// reading, so bound the scan even when a Session has thousands of rows.
+			const stop = Math.max(0, entries.length - 600);
+			for (let index = entries.length - 1; index >= stop; index -= 1) {
+				const entry = entries[index];
+				if (entry === null || typeof entry !== 'object') continue;
+				if (entry.type !== 'transient') {
+					if (attemptId !== undefined) break;
+					continue;
+				}
+				const event = entry.event;
+				const data = event?.data;
+				if (data === null || typeof data !== 'object') continue;
+				if (attemptId === undefined) attemptId = data.attemptId;
+				if (data.attemptId !== attemptId) break;
+				const chunk = data.chunk;
+				if (chunk === null || typeof chunk !== 'object') continue;
+				const time = typeof event.time === 'number' ? event.time : null;
+				let tokens = 0;
+				if (chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') {
+					if (typeof chunk.text === 'string' && chunk.text !== '') tokens = tokenWeight(chunk.text);
+				} else if (chunk.type === 'tool-call-delta') {
+					// Tool arguments stream as raw JSON; their characters are output tokens too.
+					if ((typeof chunk.argumentsDelta === 'string' && chunk.argumentsDelta !== '')
+						|| typeof chunk.name === 'string') {
+						tokens = tokenWeight(typeof chunk.argumentsDelta === 'string' ? chunk.argumentsDelta : '');
+					}
+				} else if (chunk.type === 'usage' && chunk.usage !== null && typeof chunk.usage === 'object'
+					&& typeof chunk.usage.outputTokens === 'number') {
+					exact = chunk.usage.outputTokens;
+				}
+				if (tokens > 0) {
+					total += tokens;
+					if (time !== null && time >= windowStart) recent += tokens;
+					if (time !== null) firstToken = firstToken === null ? time : Math.min(firstToken, time);
+				}
+			}
+			if (attemptId === undefined || firstToken === null) return { tps: 0 };
+			if (exact !== null && exact > 0 && total > 0) recent *= exact / total;
+			if (recent <= 0) return { tps: 0 };
+			// A stream younger than the window reports over its own age, so the
+			// first visible number is not diluted by time before any token existed.
+			const span = Math.max(0.2, Math.min(SPEED_WINDOW_MS / 1000, (now - firstToken) / 1000));
+			const tps = recent / span;
+			return { tps: Number.isFinite(tps) && tps > 0 ? tps : 0 };
+		}
+
+		/** One speed reading for display: whole numbers above 10, one decimal below. */
+		function speedText(tps) {
+			const value = Number(tps);
+			if (!Number.isFinite(value) || value <= 0) return '0';
+			return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
+		}
+
+		/** Whether two readings would render the same chip, so a poll can skip the rerender. */
+		function sameSpeed(left, right) {
+			if (left === null || left === undefined) return right === null || right === undefined;
+			if (right === null || right === undefined) return false;
+			return speedText(left.tps) === speedText(right.tps);
+		}
+
+		/** The instantaneous reading for the current window state. */
+		function speedReading(entries) {
+			return instantSpeed(entries, Date.now());
+		}
+
+		/** Tooltip for one reading. */
+		function speedTitle(speed, t) {
+			return t('speed.title', { tps: speedText(speed.tps) });
+		}
+
+		/**
+		 * Live generation speed of the Session the main view shows.
+		 *
+		 * Polled rather than subscribed: a Session's event source may be created
+		 * after this widget mounts. Each tick recomputes the trailing window, so a
+		 * pause drops the chip to 0 instead of leaving an old average behind. The
+		 * window lives in memory, so this never touches the network or the host.
+		 * @param ctx - Client context.
+		 * @param sessionId - Session shown in the main view.
+		 * @param active - Whether this vendor panel is on screen.
+		 * @returns `{tps}`, or null while no Session is on screen.
+		 */
+		function useTokenSpeed(ctx, sessionId, active) {
+			const [reading, setReading] = React.useState(null);
+			React.useEffect(() => {
+				if (active !== true || !sessionId) {
+					setReading(null);
+					return undefined;
+				}
+				let stopped = false;
+				const read = () => {
+					if (stopped) return;
+					let next = null;
+					try {
+						const binding = sessionsOf(ctx)?.binding?.(sessionId);
+						const entries = binding?.eventSource?.getSnapshot?.()?.entries;
+						next = Array.isArray(entries) ? speedReading(entries) : null;
+					} catch {
+						next = null;
+					}
+					setReading((previous) => (sameSpeed(previous, next) ? previous : next));
+				};
+				read();
+				const timer = window.setInterval(read, SPEED_POLL_MS);
+				return () => {
+					stopped = true;
+					window.clearInterval(timer);
+				};
+			}, [ctx, sessionId, active]);
+			return reading;
 		}
 
 		/**
@@ -640,7 +813,7 @@ window.__ModuleLoader__.load({
 		 * The quota panel both GO and Command Code use: rail badge, collapsible
 		 * body, optional footer summary.
 		 */
-		function QuotaPanel({ t, name, short, payload, failure, busy, open, onToggle, onRefresh, wide, footer }) {
+		function QuotaPanel({ t, name, short, payload, failure, busy, open, onToggle, onRefresh, wide, footer, speed = null }) {
 			const rows = windowRows(payload);
 			const monthly = rows.find((row) => row.key === 'monthly') ?? rows[rows.length - 1] ?? null;
 
@@ -656,6 +829,20 @@ window.__ModuleLoader__.load({
 			const compact = rows.length === 0
 				? ((failure !== null || payload !== null) ? '—' : t('loading'))
 				: denseNodes(rows, t);
+			// The collapsed line carries the instantaneous speed, so the window
+			// names move into tooltips: all three percentages stay on the line
+			// inside the sidebar width, and the speed gets its own slot.
+			let collapsed = compact;
+			if (!open && speed !== null) {
+				const parts = rows.length === 0 ? [] : denseNodes(rows, t, true);
+				if (parts.length > 0) parts.push(jsx('span', { className: 'gg-sep', children: '·' }, 'speed-sep'));
+				parts.push(jsx('span', {
+					className: speed.tps > 0 ? 'gg-speed' : 'gg-speed gg-speed--idle',
+					title: speedTitle(speed, t),
+					children: t('speed.label', { tps: speedText(speed.tps) }),
+				}, 'speed'));
+				collapsed = parts;
+			}
 
 			const body = [];
 			if (payload === null && failure === null) body.push(jsx('div', { className: 'gg-note', children: t('loading') }));
@@ -675,11 +862,20 @@ window.__ModuleLoader__.load({
 						className: 'gg-head',
 						children: [
 							jsx('span', { children: name }),
-							jsx('span', {
+							jsxs('span', {
 								className: 'gg-head-right',
-								children: open
-									? jsx(RefreshButton, { busy, onRefresh, t })
-									: jsx('span', { className: 'gg-dense', children: compact }),
+								children: [
+									open && speed !== null && speed !== undefined
+										? jsx('span', {
+											className: speed.tps > 0 ? 'gg-speed' : 'gg-speed gg-speed--idle',
+											title: speedTitle(speed, t),
+											children: t('speed.label', { tps: speedText(speed.tps) }),
+										}, 'speed')
+										: null,
+									open
+										? jsx(RefreshButton, { busy, onRefresh, t }, 'refresh')
+										: jsx('span', { className: 'gg-dense', children: collapsed }, 'dense'),
+								],
 							}),
 						],
 					}),
@@ -706,6 +902,7 @@ window.__ModuleLoader__.load({
 			// rather than claim a route this build cannot observe.
 			const observableRoute = observable(ctx);
 			const mode = observableRoute ? modeOf(route, config) : 'hidden';
+			const speed = useTokenSpeed(ctx, sessionId, mode !== 'hidden');
 
 			const go = useResource(GO_ENDPOINT, mode === 'go', stamp);
 			const commandCode = useResource(CC_ENDPOINT, mode === 'commandcode', stamp);
@@ -750,6 +947,11 @@ window.__ModuleLoader__.load({
 									style: { color: wallet === null ? undefined : balanceTone(wallet.balance) },
 									children: amount === null ? t('balance.unknown') : amount,
 								}),
+								speed === null ? null : jsx('span', {
+									className: speed.tps > 0 ? 'gg-speed' : 'gg-speed gg-speed--idle',
+									title: speedTitle(speed, t),
+									children: t('speed.label', { tps: speedText(speed.tps) }),
+								}, 'speed'),
 								jsx(RefreshButton, { busy: balance.busy, onRefresh: refresh, t }),
 							],
 						}),
@@ -771,6 +973,7 @@ window.__ModuleLoader__.load({
 				onRefresh: refresh,
 				wide: props.wide,
 				footer: mode === 'commandcode' ? summaryLine(active.payload, t) : null,
+				speed,
 			});
 		}
 
