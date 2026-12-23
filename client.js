@@ -76,7 +76,7 @@ window.__ModuleLoader__.load({
 			'balance.bonus': '赠送 {amount}',
 			'balance.unknown': '—',
 			'rail.deepseek': 'DS',
-			'rail.title': '{name} 月用量 {pct}%',
+			'rail.title': '{name} 月用量 {pct}',
 			'rail.plain': '{name}',
 			'summary.money': '{used} / {cap}',
 			'summary.requests': '{n} 次请求',
@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
 			'balance.bonus': 'bonus {amount}',
 			'balance.unknown': '—',
 			'rail.deepseek': 'DS',
-			'rail.title': '{name} monthly {pct}%',
+			'rail.title': '{name} monthly {pct}',
 			'rail.plain': '{name}',
 			'summary.money': '{used} / {cap}',
 			'summary.requests': '{n} requests',
@@ -285,6 +285,18 @@ window.__ModuleLoader__.load({
 			return LABELLED.includes(key) ? t(`compact.${key}`) : humanize(key);
 		}
 
+		/**
+		 * Percent text that never rounds real usage down to "0%".
+		 * Non-zero values below 1% keep one decimal (or read "<0.1%").
+		 */
+		function percentText(percent) {
+			const value = Number(percent);
+			if (!Number.isFinite(value) || value <= 0) return '0%';
+			if (value >= 100) return '100%';
+			if (value < 1) return value < 0.05 ? '<0.1%' : `${value.toFixed(1)}%`;
+			return `${Math.round(value)}%`;
+		}
+
 		/** Collapsed line: `label percent` per window, tinted like its bar. */
 		function denseNodes(rows, t, bare) {
 			const out = [];
@@ -295,9 +307,9 @@ window.__ModuleLoader__.load({
 					// window name in the tooltip, so the live speed fits on the line.
 					out.push(jsx('span', {
 						className: 'gg-dense-pct',
-						title: `${LABELLED.includes(row.key) ? t(`window.${row.key}`) : humanize(row.key)} ${Math.round(row.percent)}%`,
+						title: `${LABELLED.includes(row.key) ? t(`window.${row.key}`) : humanize(row.key)} ${percentText(row.percent)}`,
 						style: { color: toneOf(row.percent) },
-						children: `${Math.round(row.percent)}%`,
+						children: percentText(row.percent),
 					}, row.key));
 					continue;
 				}
@@ -308,7 +320,7 @@ window.__ModuleLoader__.load({
 						jsx('span', {
 							className: 'gg-dense-pct',
 							style: { color: toneOf(row.percent) },
-							children: `${Math.round(row.percent)}%`,
+							children: percentText(row.percent),
 						}),
 					],
 				}, row.key));
@@ -772,7 +784,7 @@ window.__ModuleLoader__.load({
 						className: 'gg-line',
 						children: [
 							jsx('b', { children: label }),
-							jsx('span', { className: 'gg-value', children: `${Math.round(row.percent)}%` }),
+							jsx('span', { className: 'gg-value', children: percentText(row.percent) }),
 						],
 					}),
 					jsxs('div', {
@@ -820,9 +832,9 @@ window.__ModuleLoader__.load({
 			if (!wide) {
 				return jsx('div', {
 					className: 'gg-rail',
-					title: monthly === null ? t('rail.plain', { name }) : t('rail.title', { name, pct: Math.round(monthly.percent) }),
+					title: monthly === null ? t('rail.plain', { name }) : t('rail.title', { name, pct: percentText(monthly.percent) }),
 					style: monthly === null ? undefined : { color: toneOf(monthly.percent) },
-					children: monthly === null ? (short ?? 'GO') : `${Math.round(monthly.percent)}%`,
+					children: monthly === null ? (short ?? 'GO') : percentText(monthly.percent),
 				});
 			}
 

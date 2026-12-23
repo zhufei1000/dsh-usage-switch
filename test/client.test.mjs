@@ -212,12 +212,12 @@ const helpers = new Function(
    const BALANCE_LOW = 10;
    const BALANCE_MID = 50;
    ${source.slice(start, end)}
-   return { percentOf, levelOf, toneOf, remaining, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, humanize, observable, elapsedOf, compactLabel, denseNodes };`,
+   return { percentOf, levelOf, toneOf, remaining, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, humanize, observable, elapsedOf, compactLabel, percentText, denseNodes };`,
 )(fakeReact, fakeWindow, makeElement, makeElement)
 
 const {
   percentOf, levelOf, toneOf, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, remaining,
-  elapsedOf, compactLabel, denseNodes,
+  elapsedOf, compactLabel, percentText, denseNodes,
 } = helpers
 
 const GO = { provider: 'opencode-go', model: 'deepseek-v4.1-flash' }
@@ -382,6 +382,22 @@ assert.match(bareNodes[0].props.title, /window\.rolling 9%/, 'tooltip carries th
 assert.equal(bareNodes[1].props.className, 'gg-sep')
 assert.equal(bareNodes[0].props.children, '9%')
 
+// Sub-1% usage is real usage: it must not be rounded down to a bare 0%.
+assert.equal(percentText(0), '0%')
+assert.equal(percentText(-1), '0%')
+assert.equal(percentText(0.04), '<0.1%')
+assert.equal(percentText(0.3315), '0.3%')
+assert.equal(percentText(0.994), '1.0%')
+assert.equal(percentText(1), '1%')
+assert.equal(percentText(44.29), '44%')
+assert.equal(percentText(100), '100%')
+assert.equal(percentText(120), '100%')
+assert.equal(
+  denseNodes([{ key: 'rolling', percent: 0.3315, status: 'ok', resetsAt: null }], t, true)[0].props.children,
+  '0.3%',
+  'compact line keeps a real fractional reading',
+)
+
 const quotaStart = source.indexOf('\t\tfunction QuotaPanel(')
 const quotaWidgetStart = source.indexOf('\t\tfunction Widget(')
 assert.ok(quotaStart > 0 && quotaWidgetStart > quotaStart, 'QuotaPanel source found')
@@ -436,6 +452,26 @@ const zeroNodes = zeroPanel.props.children.find((child) => child?.props?.classNa
   .props.children[1].props.children[1].props.children
 assert.equal(zeroNodes.at(-1).props.className, 'gg-speed gg-speed--idle', 'zero is shown, muted')
 assert.equal(zeroNodes.at(-1).props.children, 'speed.label:{"tps":"0"}')
+// OpenCode GO goes through the same formatting: tiny real usage stays visible.
+const goPanel = QuotaPanel({
+  t, name: 'OpenCode GO', short: 'GO',
+  payload: {
+    usage: {
+      rolling: { percent: 0.3315, status: 'ok', resetsAt: null },
+      weekly: { percent: 0.02, status: 'ok', resetsAt: null },
+      monthly: { percent: 44.29, status: 'ok', resetsAt: null },
+    },
+  },
+  failure: null, busy: false, open: false, onToggle: () => {}, onRefresh: () => {}, wide: true, footer: null,
+  speed: { tps: 0 },
+})
+const goDense = goPanel.props.children.find((child) => child?.props?.className === 'gg-head')
+  .props.children[1].props.children[1]
+assert.deepEqual(
+  goDense.props.children.filter((node) => node?.props?.className === 'gg-dense-pct').map((node) => node.props.children),
+  ['0.3%', '<0.1%', '44%'],
+  'GO compact line never rounds real usage to 0%',
+)
 // Idle collapsed panels keep the labeled pairs.
 const idleDense = QuotaPanel({
   t, name: 'Command Code', short: 'CC',

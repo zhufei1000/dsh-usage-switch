@@ -48,4 +48,22 @@ assert.match(en, /wk 24%/)
 assert.match(en, /mo 74%/)
 assert.match(summarizeUsage({}, 'zh'), /没有可显示的用量窗口/)
 
+// Sub-1% windows keep their real usage instead of rounding to 0%.
+const TINY = {
+  usage: {
+    rolling: { percent: 0.3315, status: 'ok', resetsAt: null },
+    weekly: { percent: 0, status: 'ok', resetsAt: null },
+    monthly: { percent: 44.29, status: 'ok', resetsAt: null },
+  },
+}
+const tinyZh = summarizeUsage(TINY, 'zh')
+assert.match(tinyZh, /5h 0\.3%/)
+assert.match(tinyZh, /周 0%/)
+assert.match(tinyZh, /月 44%/)
+const tinyEn = summarizeUsage(TINY, 'en')
+assert.match(tinyEn, /5h 0\.3%/)
+assert.match(tinyEn, /wk 0%/)
+assert.match(tinyEn, /mo 44%/)
+assert.match(summarizeUsage({ usage: { rolling: { percent: 0.01 } } }, 'zh'), /5h <0\.1%/)
+
 console.log('usage-test: PASS')

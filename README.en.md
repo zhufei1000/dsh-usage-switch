@@ -21,6 +21,8 @@ One seat at the DSH sidebar foot that follows the current Session's model route 
 
 The panel header, the collapsed one-liner and the DeepSeek balance row all carry an **instantaneous speed** chip: tokens generated in the last second, dropping to zero when nothing arrives — never an average.
 
+Real usage below 1% is never rounded down to 0%: it reads `0.3%`, and anything under 0.1% reads `<0.1%` (the same for OpenCode GO and Command Code).
+
 ## Screenshots
 
 | OpenCode GO | Command Code |
