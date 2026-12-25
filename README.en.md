@@ -12,7 +12,7 @@ One seat at the DSH sidebar foot that follows the current Session's model route 
 
 | Route in use | Shown |
 |---|---|
-| `opencode-go` | **OpenCode GO quota**: rolling 5 h / weekly / monthly, one dense line collapsed, bars + window clock + countdown expanded |
+| `opencode-go` | **OpenCode GO quota**: rolling 5 h / weekly / monthly, one dense line collapsed, bars + window clock + countdown expanded; an active subscription adds a footer with the plan, `$used / $cap` and request count |
 | `commandcode` | **Command Code quota**: the same three windows, plus the plan name and a `$used / $cap` summary |
 | `deepseek-account` / `deepseek` | **DeepSeek balance**: one line, tinted (below 10 red, 10–50 amber, 50+ green) |
 | any other provider | nothing renders, nothing is polled |
@@ -34,7 +34,7 @@ Real usage below 1% is never rounded down to 0%: it reads `0.3%`, and anything u
 
 ## Where the numbers come from
 
-- **OpenCode GO**: `<goGateway>/v1/usage` with a Bearer key from `goCredentialRef` (default `OPENCODE_GO_API_KEY`).
+- **OpenCode GO**: `<goGateway>/v1/usage` with a Bearer key from `goCredentialRef` (default `OPENCODE_GO_API_KEY`). Beyond percentages, the host also tries OpenCode Console's `/console/api/go/status` (plan name and dollar amounts per window) and `/console/api/usage/models` (requests for `opencode-go` in the current subscription period). When either Console route is unavailable or the subscription has ended, the panel silently falls back to percentages only — no error, no fake `$0`.
 - **Command Code**: four read-only `/alpha/*` reads (whoami, usage summary, billing credits, billing subscriptions) folded into the same window shape. Percentages and money share one formula (`used ÷ cap`), so they cannot disagree.
 - **DeepSeek balance**: DSH's own account service, `deepseekAccount.getBalance()` — the plugin never touches the key. CNY first, then USD; the bonus wallet is summed into the tooltip.
 
@@ -103,7 +103,7 @@ Settings → Plugins → plugin configuration (applies immediately):
 
 ## Privacy
 
-- Outbound requests go only to the three vendors (GO gateway, Command Code API, the DSH account platform).
+- Outbound requests go only to the three vendors (GO gateway and its OpenCode Console API, Command Code API, the DSH account platform).
 - The browser receives percentages, status, reset instants, plan name, money summary and the gate lists.
 - No logs, no telemetry, no disk cache; readings live in host memory for the cache windows above.
 

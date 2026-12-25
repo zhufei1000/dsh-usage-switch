@@ -12,7 +12,7 @@ DSH 侧边栏底部的**用量中心**：同一个位置，按当前会话的模
 
 | 当前会话的模型路由 | 显示 |
 |---|---|
-| `opencode-go` | **OpenCode GO** 额度：5 小时 / 周 / 月三窗口，折叠一行读数，展开带配额条、时间条、重置倒计时 |
+| `opencode-go` | **OpenCode GO** 额度：5 小时 / 周 / 月三窗口，折叠一行读数，展开带配额条、时间条、重置倒计时；订阅活跃时底部另有套餐、`$已用 / $上限` 与请求数摘要 |
 | `commandcode` | **Command Code** 额度：同样的三窗口，外加套餐名与 `$已用 / $总额` 摘要 |
 | `deepseek-account` / `deepseek` | **DeepSeek 余额**：一行 `余额 ¥12.34`，按金额上色（<10 红、10–50 黄、≥50 绿） |
 | 其它 provider | 不渲染，不发起任何请求 |
@@ -34,7 +34,7 @@ DSH 侧边栏底部的**用量中心**：同一个位置，按当前会话的模
 
 ## 数据从哪来
 
-- **OpenCode GO**：`<goGateway>/v1/usage`，Bearer 用 `goCredentialRef`（默认 `OPENCODE_GO_API_KEY`）。
+- **OpenCode GO**：`<goGateway>/v1/usage`，Bearer 用 `goCredentialRef`（默认 `OPENCODE_GO_API_KEY`）。百分比之外，宿主还会尝试读 OpenCode Console 的 `/console/api/go/status`（套餐名与各窗口的美元金额）和 `/console/api/usage/models`（当前订阅周期内 `opencode-go` 的请求数）；这两个 Console 接口不可用或订阅已结束时静默退回纯百分比显示，不报错、不伪造 `$0`。
 - **Command Code**：四个只读 `/alpha/*`（whoami / usage summary / billing credits / billing subscriptions），由宿主折叠成同一套窗口形状；百分比与金额同源（`used ÷ cap`），不会出现百分比和钱对不上的情况。
 - **DeepSeek 余额**：DSH 账号服务 `deepseekAccount.getBalance()` —— 与登录共用凭据，插件不接触密钥；优先 CNY，其次 USD，赠送额度求和后放在 tooltip。
 
@@ -104,7 +104,7 @@ https://cdn.jsdelivr.net/gh/zhufei1000/dsh-usage-switch@main/catalog/index.json
 
 ## 隐私
 
-- 出网请求只到三家服务商：GO 网关、Command Code API、DSH 账号平台；DeepSeek 余额由账号服务代理。
+- 出网请求只到三家服务商：GO 网关及其 OpenCode Console API、Command Code API、DSH 账号平台；DeepSeek 余额由账号服务代理。
 - 浏览器只收到百分比、状态、重置时间、套餐名、金额摘要与门控配置。
 - 不写日志、不上报、不落盘；读数在宿主内存里按 `cacheMs` / `balanceCacheMs` 复用。
 

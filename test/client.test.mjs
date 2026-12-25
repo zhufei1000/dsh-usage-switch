@@ -212,12 +212,12 @@ const helpers = new Function(
    const BALANCE_LOW = 10;
    const BALANCE_MID = 50;
    ${source.slice(start, end)}
-   return { percentOf, levelOf, toneOf, remaining, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, humanize, observable, elapsedOf, compactLabel, percentText, denseNodes };`,
+   return { percentOf, levelOf, toneOf, remaining, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, humanize, observable, elapsedOf, compactLabel, percentText, denseNodes, summaryLine };`,
 )(fakeReact, fakeWindow, makeElement, makeElement)
 
 const {
   percentOf, levelOf, toneOf, windowRows, gateOf, modeOf, money, compactMoney, balanceTone, mainViewId, remaining,
-  elapsedOf, compactLabel, percentText, denseNodes,
+  elapsedOf, compactLabel, percentText, denseNodes, summaryLine,
 } = helpers
 
 const GO = { provider: 'opencode-go', model: 'deepseek-v4.1-flash' }
@@ -397,6 +397,13 @@ assert.equal(
   '0.3%',
   'compact line keeps a real fractional reading',
 )
+
+// The expanded footer is shared by Command Code and OpenCode GO.
+assert.equal(
+  summaryLine({ plan: 'GO', summary: { used: 32.96, cap: 69.86, requests: 9879 } }, t),
+  'GO · summary.money:{"used":"$32.96","cap":"$69.86"} · summary.requests:{"n":9879}',
+)
+assert.equal(summaryLine({ usage: {} }, t), '', 'no summary means no footer')
 
 const quotaStart = source.indexOf('\t\tfunction QuotaPanel(')
 const quotaWidgetStart = source.indexOf('\t\tfunction Widget(')

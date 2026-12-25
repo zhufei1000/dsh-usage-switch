@@ -22,6 +22,7 @@
 
 import z from '@deepseek-ai/schemastery';
 import { summarizeUsage } from './lib/usage.js';
+import { readOpenCodeGoConsole } from './lib/opencode-console.js';
 import { summarizeCommandCode, readCommandCodeQuota } from './lib/commandcode.js';
 import {
 	LEGACY_COMMAND_CODE_REFS,
@@ -166,7 +167,16 @@ async function fetchGoQuota(base, key) {
 		const body = await response.text().catch(() => '');
 		throw new Error(`gateway ${response.status}${body ? `: ${body.slice(0, 200)}` : ''}`);
 	}
-	return response.json();
+	const payload = await response.json();
+	// The gateway only carries percentages. The Console status adds the plan
+	// and the dollar amounts behind them; it is optional and never fatal.
+	try {
+		const extra = await readOpenCodeGoConsole(base, key);
+		if (extra !== null) return { ...payload, ...extra };
+	} catch {
+		// keep the percentage-only payload
+	}
+	return payload;
 }
 
 /**

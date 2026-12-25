@@ -71,7 +71,7 @@ node -e "const m=require('node:module');(async()=>{const p=await import('file://
 
 ```
 包名      dsh-usage-switch
-最新版本  1.1.9   （2026-12-23 发布）
+最新版本  1.1.10  （2026-12-25 发布）
 tarball   19 个文件 / 115.9 kB，integrity sha512-dITgfFhY…
 安装      dsh plugin --profile desktop add dsh-usage-switch
 ```
@@ -86,7 +86,7 @@ tarball   19 个文件 / 115.9 kB，integrity sha512-dITgfFhY…
 
 只在**正式发布**时递增；本地修复、调试构建保持当前版本号不变。
 
-当前：`1.1.9`（1.1.8 增加三面板通用的瞬时 tok/s 速度徽标；1.1.9 修复低于 1% 的真实用量被取整成 0% 的问题，GO 与 Command Code 的面板、窄栏和 `/quota` 摘要统一显示 0.3% / <0.1%）。
+当前：`1.1.10`（1.1.9 修复低于 1% 的真实用量被取整成 0% 的问题；1.1.10 为 OpenCode GO 增加 Console 摘要：订阅活跃时展开面板底部显示套餐、`$已用 / $上限` 与当前周期请求数，Console 接口不可用时静默退回百分比显示）。
 
 ## 6. 本地依赖切到 GitHub 源
 

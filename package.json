@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-switch",
-  "version": "1.1.9",
+  "version": "1.1.10",
   "description": "One sidebar seat for the model route in use: OpenCode GO quota, Command Code quota, or the DeepSeek account balance.",
   "type": "module",
   "license": "MIT",
@@ -25,7 +25,7 @@
   ],
   "main": "index.js",
   "scripts": {
-    "test": "node test/usage.test.mjs && node test/commandcode.test.mjs && node test/credential-refs.test.mjs && node test/balance.test.mjs && node test/wire.test.mjs && node test/client.test.mjs",
+    "test": "node test/usage.test.mjs && node test/opencode-console.test.mjs && node test/commandcode.test.mjs && node test/credential-refs.test.mjs && node test/balance.test.mjs && node test/wire.test.mjs && node test/client.test.mjs",
     "icon": "python tools/make-icon.py"
   },
   "exports": {

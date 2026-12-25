@@ -984,7 +984,7 @@ window.__ModuleLoader__.load({
 				onToggle: () => setOpen((value) => !value),
 				onRefresh: refresh,
 				wide: props.wide,
-				footer: mode === 'commandcode' ? summaryLine(active.payload, t) : null,
+				footer: summaryLine(active.payload, t),
 				speed,
 			});
 		}
